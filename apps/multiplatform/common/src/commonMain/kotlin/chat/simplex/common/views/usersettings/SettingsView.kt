@@ -275,8 +275,8 @@ fun ChatLockItem(
 
 @Composable fun RateAppItem(uriHandler: UriHandler) {
   SectionItemView({
-    runCatching { uriHandler.openUriCatching("market://details?id=chat.simplex.app") }
-      .onFailure { uriHandler.openUriCatching("https://play.google.com/store/apps/details?id=chat.simplex.app") }
+    runCatching { uriHandler.openUriCatching("market://details?id=io.github.davidlime482.easyx") }
+      .onFailure { uriHandler.openUriCatching("https://play.google.com/store/apps/details?id=io.github.davidlime482.easyx") }
   }
   ) {
     Icon(
