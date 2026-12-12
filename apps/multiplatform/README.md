@@ -1,10 +1,10 @@
 # Android App Development
 
-This is a guide to contributing to the develop of the SimpleX android and desktop apps.
+This is a guide to contributing to the development of the EasyX Android and desktop apps.
 
 ## Project Overview
 
-This is the **Kotlin Multiplatform (KMP)** mobile and desktop client for SimpleX Chat, sharing code between Android and Desktop (JVM) platforms using Compose Multiplatform for UI.
+This is the **Kotlin Multiplatform (KMP)** mobile and desktop client for EasyX, sharing code between Android and Desktop (JVM) platforms using Compose Multiplatform for UI. The Android application ID is `io.github.davidlime482.easyx`.
 
 ## Setup
 
@@ -83,7 +83,7 @@ The app calls into a Haskell core library via JNI/FFI:
 compression.level=0          # APK compression (0-9)
 enable_debuggable=true       # Debug mode
 application_id.suffix=.debug # Multiple app instances on same device
-app.name=SimpleX Debug       # App name for debug builds
+app.name=EasyX Debug          # App name for debug builds
 ```
 
 ### `gradle.properties`
@@ -129,11 +129,11 @@ The accepted fingerprints are in the `sha256_cert_fingerprints` list.
 To find your SHA certificate fingerprint perform the following steps.
 
 1. Build and install your development version of the app as usual
-2. From the terminal in Android studio run `adb shell pm get-app-links chat.simplex.app`
+2. From the terminal in Android studio run `adb shell pm get-app-links io.github.davidlime482.easyx`
 3. Copy the signature listed in `signatures` in the result
-4. Add your signature to [assetlinks.json](https://github.com/simplex-chat/website/blob/master/.well-known/assetlinks.json) in the [website repo](https://github.com/simplex-chat/website) and make a PR. On approval, wait a few minutes for the changes to propagate to the public website and then you should be able to verify SimpleX.
+4. Publish your signature and application ID in the `assetlinks.json` served by the website that owns the app links. The existing SimpleX domains authorize the upstream app ID and won't verify EasyX.
 
-More information is available [here](https://developer.android.com/training/app-links/verify-site-associations#manual-verification). If there is no response when running the `pm get-app-links` command, the intents in `AndroidManifest.xml` are likely misspecified. A verification attempt can be triggered using `adb shell pm verify-app-links --re-verify chat.simplex.app`. 
+More information is available [here](https://developer.android.com/training/app-links/verify-site-associations#manual-verification). If there is no response when running the `pm get-app-links` command, the intents in `AndroidManifest.xml` are likely misspecified. A verification attempt can be triggered using `adb shell pm verify-app-links --re-verify io.github.davidlime482.easyx`.
 
 Note that this is not an issue for the app store build of the app as this is signed with our app store credentials and thus there is a stable signature over users. Developers do not have general access to these credentials for development and testing.
 
