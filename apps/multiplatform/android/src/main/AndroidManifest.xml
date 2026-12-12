@@ -61,10 +61,6 @@
         android:windowSoftInputMode="adjustResize"
         android:configChanges="uiMode"
         android:theme="@style/Theme.SimpleX">
-      <intent-filter>
-        <category android:name="android.intent.category.LAUNCHER" />
-      </intent-filter>
-
       <!-- open simplex:/ connection URI -->
       <intent-filter>
         <action android:name="android.intent.action.VIEW" />

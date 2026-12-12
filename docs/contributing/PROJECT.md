@@ -70,7 +70,7 @@ cd apps/multiplatform
 
 # Build Android debug APK; `foss` ships to F-Droid/GitHub, `google` adds Play Billing.
 # The aggregate tasks fail by design, see apps/multiplatform/README.md
-./gradlew assembleFossDebug
+./gradlew assembleFossDebug -Pandroid.injected.testOnly=false
 
 # Build desktop
 ./gradlew :desktop:packageDistributionForCurrentOS
