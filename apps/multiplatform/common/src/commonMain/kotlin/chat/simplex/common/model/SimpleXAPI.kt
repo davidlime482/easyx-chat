@@ -147,6 +147,7 @@ class AppPreferences {
   val privacySaveLastDraft = mkBoolPreference(SHARED_PREFS_PRIVACY_SAVE_LAST_DRAFT, true)
   val privacyDeliveryReceiptsSet = mkBoolPreference(SHARED_PREFS_PRIVACY_DELIVERY_RECEIPTS_SET, false)
   val privacyEncryptLocalFiles = mkBoolPreference(SHARED_PREFS_PRIVACY_ENCRYPT_LOCAL_FILES, true)
+  val paranoidSecurityContacts = mkStrPreference("paranoidSecurityContacts", null)
   val privacyAskToApproveRelays = mkBoolPreference(SHARED_PREFS_PRIVACY_ASK_TO_APPROVE_RELAYS, true)
   val privacyMediaBlurRadius = mkIntPreference(SHARED_PREFS_PRIVACY_MEDIA_BLUR_RADIUS, 0)
   // Blur broken on Android 12, see https://github.com/chrisbanes/haze/issues/77. And not available before 12
@@ -1216,7 +1217,10 @@ object ChatController {
   suspend fun apiGetChats(rh: Long?): List<Chat> {
     val userId = kotlin.runCatching { currentUserId("apiGetChats") }.getOrElse { return emptyList() }
     val r = sendCmd(rh, CC.ApiGetChats(userId))
-    if (r is API.Result && r.res is CR.ApiChats) return if (rh == null) r.res.chats else r.res.chats.map { it.copy(remoteHostId = rh) }
+    if (r is API.Result && r.res is CR.ApiChats) {
+      val chats = if (rh == null) r.res.chats else r.res.chats.map { it.copy(remoteHostId = rh) }
+      return chats.map { decryptParanoidChat(it) }
+    }
     Log.e(TAG, "failed getting the list of chats: ${r.responseType} ${r.details}")
     AlertManager.shared.showAlertMsg(generalGetString(MR.strings.failed_to_parse_chats_title), generalGetString(MR.strings.contact_developers))
     return emptyList()
@@ -1233,7 +1237,10 @@ object ChatController {
 
   suspend fun apiGetChat(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, contentTag: MsgContentTag? = null, pagination: ChatPagination, search: String = ""): Pair<Chat, NavigationInfo>? {
     val r = sendCmd(rh, CC.ApiGetChat(type, id, scope, contentTag, pagination, search))
-    if (r is API.Result && r.res is CR.ApiChat) return if (rh == null) r.res.chat to r.res.navInfo else r.res.chat.copy(remoteHostId = rh) to r.res.navInfo
+    if (r is API.Result && r.res is CR.ApiChat) {
+      val chat = if (rh == null) r.res.chat else r.res.chat.copy(remoteHostId = rh)
+      return decryptParanoidChat(chat) to r.res.navInfo
+    }
     Log.e(TAG, "apiGetChat bad response: ${r.responseType} ${r.details}")
     val e = (r as? API.Error)?.err
     if (pagination is ChatPagination.Around && e is ChatError.ChatErrorStore && e.storeError is StoreError.ChatItemNotFound) {
@@ -1275,8 +1282,18 @@ object ChatController {
   suspend fun apiReorderChatTags(rh: Long?, tagIds: List<Long>) = sendCommandOkResp(rh, CC.ApiReorderChatTags(tagIds))
 
   suspend fun apiSendMessages(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, sendAsGroup: Boolean = false, live: Boolean = false, ttl: Int? = null, sign: Boolean = false, composedMessages: List<ComposedMessage>): List<AChatItem>? {
-    val cmd = CC.ApiSendMessages(type, id, scope, sendAsGroup, live, ttl, sign, composedMessages)
-    return processSendMessageCmd(rh, cmd)
+    val passphrase = if (type == ChatType.Direct && ParanoidSecurityStore.isEnabled(rh, id)) {
+      ParanoidSecurityStore.passphrase(rh, id)
+    } else null
+    val protectedMessages = if (passphrase == null) composedMessages else composedMessages.map { message ->
+      val (content, fileSource) = encryptParanoidMessage(passphrase, message.msgContent, message.fileSource)
+      ComposedMessage(fileSource, quotedItemId = null, msgContent = content, mentions = message.mentions)
+    }
+    val cmd = CC.ApiSendMessages(type, id, scope, sendAsGroup, live, ttl, sign, protectedMessages)
+    val sent = processSendMessageCmd(rh, cmd) ?: return null
+    return if (passphrase == null) sent else sent.map {
+      AChatItem(it.chatInfo, decryptParanoidChatItem(rh, it.chatInfo, it.chatItem))
+    }
   }
 
   private suspend fun processSendMessageCmd(rh: Long?, cmd: CC): List<AChatItem>? {
@@ -1328,7 +1345,10 @@ object ChatController {
 
   suspend fun apiGetChatItemInfo(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, itemId: Long): Pair<ChatItem, ChatItemInfo>? {
     val r = sendCmd(rh, CC.ApiGetChatItemInfo(type, id, scope, itemId))
-    if (r is API.Result && r.res is CR.ApiChatItemInfo) return r.res.chatItem.chatItem to r.res.chatItemInfo
+    if (r is API.Result && r.res is CR.ApiChatItemInfo) {
+      val item = r.res.chatItem
+      return decryptParanoidChatItem(rh, item.chatInfo, item.chatItem) to r.res.chatItemInfo
+    }
     apiErrorAlert("apiGetChatItemInfo", generalGetString(MR.strings.error_loading_details), r)
     return null
   }
@@ -1359,11 +1379,40 @@ object ChatController {
     return null
   }
 
-  suspend fun apiUpdateChatItem(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, itemId: Long, updatedMessage: UpdatedMessage, live: Boolean = false): AChatItem? {
-    val r = sendCmd(rh, CC.ApiUpdateChatItem(type, id, scope, itemId, updatedMessage, live))
+  suspend fun apiUpdateChatItem(
+    rh: Long?,
+    type: ChatType,
+    id: Long,
+    scope: GroupChatScope?,
+    itemId: Long,
+    updatedMessage: UpdatedMessage,
+    live: Boolean = false,
+    paranoidMessageId: String? = null,
+    paranoidFileName: String? = null
+  ): AChatItem? {
+    val passphrase = if (type == ChatType.Direct && ParanoidSecurityStore.isEnabled(rh, id)) {
+      ParanoidSecurityStore.passphrase(rh, id)
+    } else null
+    val update = if (passphrase == null) updatedMessage else {
+      val (content, _) = encryptParanoidMessage(
+        passphrase,
+        updatedMessage.msgContent,
+        fileSource = null,
+        messageId = paranoidMessageId ?: generateSecureRandomId(),
+        originalFileName = paranoidFileName
+      )
+      UpdatedMessage(content, updatedMessage.mentions)
+    }
+    val r = sendCmd(rh, CC.ApiUpdateChatItem(type, id, scope, itemId, update, live))
     when {
-      r is API.Result && r.res is CR.ChatItemUpdated && r.res.chatItem != null -> return r.res.chatItem
-      r is API.Result && r.res is CR.ChatItemNotChanged -> return r.res.chatItem
+      r is API.Result && r.res is CR.ChatItemUpdated && r.res.chatItem != null -> {
+        val updated = r.res.chatItem
+        return if (passphrase == null) updated else AChatItem(updated.chatInfo, decryptParanoidChatItem(rh, updated.chatInfo, updated.chatItem))
+      }
+      r is API.Result && r.res is CR.ChatItemNotChanged -> {
+        val updated = r.res.chatItem ?: return null
+        return if (passphrase == null) updated else AChatItem(updated.chatInfo, decryptParanoidChatItem(rh, updated.chatInfo, updated.chatItem))
+      }
       r is API.Error && r.err is ChatError.ChatErrorStore && r.err.storeError is StoreError.LargeMsg -> {
         val mc = updatedMessage.msgContent
         AlertManager.shared.showAlertMsg(
@@ -1382,7 +1431,39 @@ object ChatController {
     return null
   }
 
-  suspend fun apiChatItemReaction(rh: Long?, type: ChatType, id: Long, scope: GroupChatScope?, itemId: Long, add: Boolean, reaction: MsgReaction): ChatItem? {
+  suspend fun apiChatItemReaction(
+    rh: Long?,
+    type: ChatType,
+    id: Long,
+    scope: GroupChatScope?,
+    itemId: Long,
+    add: Boolean,
+    reaction: MsgReaction,
+    targetItem: ChatItem? = null
+  ): ChatItem? {
+    if (type == ChatType.Direct && ParanoidSecurityStore.isEnabled(rh, id)) {
+      val target = targetItem ?: return null
+      val targetMessageId = target.paranoidMessageId
+      if (targetMessageId == null) {
+        AlertManager.shared.showAlertMsg(generalGetString(MR.strings.paranoid_reaction_requires_encrypted_message))
+        return null
+      }
+      val emoji = (reaction as? MsgReaction.Emoji)?.emoji ?: return null
+      val message = ComposedMessage(
+        fileSource = null,
+        quotedItemId = null,
+        msgContent = encryptParanoidReaction(targetMessageId, emoji, add),
+        mentions = emptyMap()
+      )
+      val sent = apiSendMessages(rh, type, id, scope, composedMessages = listOf(message))
+        ?: return null
+      if (sent.isEmpty()) return null
+      sent.first().chatItem.paranoidMessageId?.let {
+        ChatModel.chatsContext.markParanoidReactionApplied(it)
+        ChatModel.secondaryChatsContext.value?.markParanoidReactionApplied(it)
+      }
+      return target.withParanoidReaction(ParanoidReaction(targetMessageId, emoji, add), userReacted = true)
+    }
     val r = sendCmd(rh, CC.ApiChatItemReaction(type, id, scope, itemId, add, reaction))
     if (r is API.Result && r.res is CR.ChatItemReaction) return r.res.reaction.chatReaction.chatItem
     Log.e(TAG, "apiUpdateChatItem bad response: ${r.responseType} ${r.details}")
@@ -3143,7 +3224,17 @@ object ChatController {
       is CR.NewChatItems -> withBGApi {
         r.chatItems.forEach { chatItem ->
           val cInfo = chatItem.chatInfo
-          val cItem = chatItem.chatItem
+          val isActiveUser = active(r.user)
+          val cItem = if (isActiveUser) decryptParanoidChatItem(rhId, cInfo, chatItem.chatItem) else chatItem.chatItem
+          if (cItem.paranoidReaction != null) {
+            if (isActiveUser) {
+              withContext(Dispatchers.Main) {
+                chatModel.chatsContext.upsertChatItem(rhId, cInfo, cItem)
+                chatModel.secondaryChatsContext.value?.upsertChatItem(rhId, cInfo, cItem)
+              }
+            }
+            return@forEach
+          }
           if (active(r.user)) {
             withContext(Dispatchers.Main) {
               chatModel.chatsContext.addChatItem(rhId, cInfo, cItem)
@@ -3173,7 +3264,7 @@ object ChatController {
       is CR.ChatItemsStatusesUpdated ->
         r.chatItems.forEach { chatItem ->
           val cInfo = chatItem.chatInfo
-          val cItem = chatItem.chatItem
+          val cItem = if (active(r.user)) decryptParanoidChatItem(rhId, cInfo, chatItem.chatItem) else chatItem.chatItem
           if (!cItem.isDeletedContent && active(r.user)) {
             withContext(Dispatchers.Main) {
               chatModel.chatsContext.upsertChatItem(rhId, cInfo, cItem)
@@ -3187,11 +3278,17 @@ object ChatController {
         if (r.chatItemUpdate != null) chatItemUpdateNotify(rhId, r.user, r.chatItemUpdate)
       is CR.ChatItemReaction -> {
         if (active(r.user)) {
+          val chatInfo = r.reaction.chatInfo
+          val reactedItem = r.reaction.chatReaction.chatItem
+          val item = if (
+            chatInfo is ChatInfo.Direct &&
+            ParanoidSecurityStore.isEnabled(rhId, chatInfo.contact.contactId)
+          ) reactedItem.copy(paranoidEncryptionMissing = true) else reactedItem
           withContext(Dispatchers.Main) {
-            chatModel.chatsContext.updateChatItem(r.reaction.chatInfo, r.reaction.chatReaction.chatItem)
+            chatModel.chatsContext.updateChatItem(chatInfo, item)
           }
           withContext(Dispatchers.Main) {
-            chatModel.secondaryChatsContext.value?.updateChatItem(r.reaction.chatInfo, r.reaction.chatReaction.chatItem)
+            chatModel.secondaryChatsContext.value?.updateChatItem(chatInfo, item)
           }
         }
       }
@@ -3828,7 +3925,7 @@ object ChatController {
   private suspend fun chatItemSimpleUpdate(rh: Long?, user: UserLike, aChatItem: AChatItem) {
     if (activeUser(rh, user)) {
       val cInfo = aChatItem.chatInfo
-      val cItem = aChatItem.chatItem
+      val cItem = decryptParanoidChatItem(rh, cInfo, aChatItem.chatItem)
       withContext(Dispatchers.Main) {
         chatModel.chatsContext.upsertChatItem(rh, cInfo, cItem)
       }
@@ -3895,10 +3992,20 @@ object ChatController {
 
   private suspend fun chatItemUpdateNotify(rh: Long?, user: UserLike, update: AChatItemUpdate) {
     val cInfo = update.chatInfo
-    val cItem = update.chatItem
-    val prevItem = update.prevChatItem
+    val isActiveUser = activeUser(rh, user)
+    val cItem = if (isActiveUser) decryptParanoidChatItem(rh, cInfo, update.chatItem) else update.chatItem
+    val prevItem = if (isActiveUser) decryptParanoidChatItem(rh, cInfo, update.prevChatItem) else update.prevChatItem
+    if (cItem.paranoidReaction != null) {
+      if (isActiveUser) {
+        withContext(Dispatchers.Main) {
+          chatModel.chatsContext.upsertChatItem(rh, cInfo, cItem)
+          chatModel.secondaryChatsContext.value?.upsertChatItem(rh, cInfo, cItem)
+        }
+      }
+      return
+    }
     val notify = cItem.meta.highPriority && !prevItem.meta.highPriority || cItem.isAsNew(prevItem)
-    if (!activeUser(rh, user)) {
+    if (!isActiveUser) {
       val unreadChange = unreadCountChange(prevItem, cItem) { cInfo.ntfsEnabled(it) && cInfo.countedForUser(it) }
       if (unreadChange > 0) {
         withContext(Dispatchers.Main) { chatModel.chatsContext.increaseUnreadCounter(rh, user) }

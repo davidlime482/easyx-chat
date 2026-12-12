@@ -714,7 +714,8 @@ fun ChatView(
                   scope = cInfo.groupChatScope(),
                   itemId = cItem.id,
                   add = add,
-                  reaction = reaction
+                  reaction = reaction,
+                  targetItem = cItem
                 )
                 if (updatedCI != null) {
                   withContext(Dispatchers.Main) {

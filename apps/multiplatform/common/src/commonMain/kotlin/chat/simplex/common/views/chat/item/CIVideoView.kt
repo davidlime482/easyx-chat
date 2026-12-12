@@ -84,7 +84,12 @@ fun CIVideoView(
       }
 
       val uri = remember(filePath) { getAppFileUri(f.substringAfterLast(File.separator))  }
-      val uriDecrypted = remember(filePath) { mutableStateOf(if (file.fileSource?.cryptoArgs == null) uri else file.fileSource.decryptedGet()) }
+      val uriDecrypted = remember(filePath) {
+        mutableStateOf(
+          if (file.fileSource?.cryptoArgs == null && file.fileSource?.paranoidSecurityContactId == null) uri
+          else file.fileSource?.decryptedGet()
+        )
+      }
       val decrypted = uriDecrypted.value
       if (decrypted != null && smallView) {
         SmallVideoView(decrypted, file, preview, duration * 1000L, autoPlay, blurred, sizeMultiplier, openFullscreen = openFullscreen)

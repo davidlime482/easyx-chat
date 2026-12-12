@@ -586,6 +586,18 @@ fun ChatInfoLayout(
         if (connectionCode != null) {
           VerifyCodeButton(contact.verified, verifyClicked)
         }
+        if (appPlatform.isAndroid) {
+          SettingsActionItem(
+            painterResource(MR.images.ic_verified_user),
+            stringResource(MR.strings.super_paranoid_security),
+            click = {
+              ModalManager.end.showModal(cardScreen = true) { close ->
+                ParanoidSecurityView(contact.contactId, chatRh, close)
+              }
+            },
+            iconColor = MaterialTheme.colors.secondary,
+          )
+        }
         ContactPreferencesButton(openPreferences)
         SendReceiptsOption(currentUser, sendReceipts, setSendReceipts)
         if (cStats != null && cStats.ratchetSyncAllowed) {

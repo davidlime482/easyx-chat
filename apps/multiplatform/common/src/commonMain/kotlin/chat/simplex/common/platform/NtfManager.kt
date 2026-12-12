@@ -45,7 +45,18 @@ abstract class NtfManager {
               chatModel.chatId.value != cInfo.id ||
               chatModel.remoteHostId() != rhId)
     ) {
-      displayNotification(user = user, chatId = cInfo.id, displayName = cInfo.displayName, msgText = hideSecrets(cItem, cInfo.isChannel))
+      val messageText = hideSecrets(cItem, cInfo.isChannel)
+      val warning = when {
+        cItem.paranoidDecryptionFailed -> generalGetString(MR.strings.paranoid_security_decryption_failed)
+        cItem.paranoidEncryptionMissing -> generalGetString(MR.strings.paranoid_security_unencrypted_warning)
+        else -> null
+      }
+      displayNotification(
+        user = user,
+        chatId = cInfo.id,
+        displayName = cInfo.displayName,
+        msgText = if (warning == null) messageText else "$warning $messageText"
+      )
     }
   }
 

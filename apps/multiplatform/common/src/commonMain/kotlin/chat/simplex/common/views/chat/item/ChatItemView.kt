@@ -118,6 +118,7 @@ fun ChatItemView(
   swipeOffset: Float = 0f,
   bubbleInteractionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
+  if (cItem.paranoidReaction != null) return
   val cInfo = chat.chatInfo
   val uriHandler = LocalUriHandler.current
   val sent = cItem.chatDir.sent
@@ -308,6 +309,16 @@ fun ChatItemView(
     }
 
     Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+      if (cItem.paranoidEncryptionMissing || cItem.paranoidDecryptionFailed) {
+        Text(
+          stringResource(
+            if (cItem.paranoidDecryptionFailed) MR.strings.paranoid_security_decryption_failed
+            else MR.strings.paranoid_security_unencrypted_warning
+          ),
+          color = WarningYellow,
+          style = MaterialTheme.typography.caption
+        )
+      }
       val canReply = (cItem.content is CIContent.SndMsgContent || cItem.content is CIContent.RcvMsgContent) &&
           cInfo !is ChatInfo.Local && !cItem.isReport && !cItem.meta.isLive && cItem.meta.itemDeleted == null
       Box {

@@ -20,6 +20,8 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.net.URI
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class OpenDefaultApp(
   val name: String,
@@ -51,42 +53,42 @@ actual fun ClipboardManager.shareText(text: String) {
 actual fun copyToPrimarySelection(text: String) {}
 
 fun openOrShareFile(text: String, fileSource: CryptoFile, justOpen: Boolean, useChooser: Boolean = true) {
-  val uri = if (fileSource.cryptoArgs != null) {
-    val tmpFile = File(tmpDir, fileSource.filePath)
-    tmpFile.deleteOnExit()
-    ChatModel.filesToDelete.add(tmpFile)
-    try {
-      decryptCryptoFile(getAppFilePath(fileSource.filePath), fileSource.cryptoArgs, tmpFile.absolutePath)
-    } catch (e: Exception) {
-      Log.e(TAG, "Unable to decrypt crypto file: " + e.stackTraceToString())
-      AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())
-      return
-    }
-    getAppFileUri(tmpFile.absolutePath)
-  } else {
-    getAppFileUri(fileSource.filePath)
-  }
-  val ext = fileSource.filePath.substringAfterLast(".")
-  val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: return
-  val sendIntent: Intent = Intent(if (justOpen) Intent.ACTION_VIEW else Intent.ACTION_SEND).apply {
-    /*if (text.isNotEmpty()) {
-      putExtra(Intent.EXTRA_TEXT, text)
-    }*/
-    if (justOpen) {
-      flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-      setDataAndType(uri.toUri(), mimeType)
+  withBGApi {
+    val uri = if (fileSource.cryptoArgs != null || fileSource.paranoidSecurityContactId != null) {
+      try {
+        fileSource.decryptedGetOrCreate() ?: return@withBGApi
+      } catch (e: Exception) {
+        Log.e(TAG, "Unable to decrypt crypto file: " + e.stackTraceToString())
+        AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())
+        return@withBGApi
+      }
     } else {
-      putExtra(Intent.EXTRA_STREAM, uri.toUri())
-      type = mimeType
+      getAppFileUri(fileSource.filePath)
     }
-  }
-  if (useChooser) {
-    val shareIntent = Intent.createChooser(sendIntent, null)
-    shareIntent.addFlags(FLAG_ACTIVITY_NEW_TASK)
-    androidAppContext.startActivity(shareIntent)
-  } else {
-    sendIntent.addFlags(FLAG_ACTIVITY_NEW_TASK)
-    androidAppContext.startActivity(sendIntent)
+    val ext = (fileSource.paranoidOriginalFileName ?: fileSource.filePath).substringAfterLast(".")
+    val mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: return@withBGApi
+    val sendIntent: Intent = Intent(if (justOpen) Intent.ACTION_VIEW else Intent.ACTION_SEND).apply {
+      /*if (text.isNotEmpty()) {
+        putExtra(Intent.EXTRA_TEXT, text)
+      }*/
+      if (justOpen) {
+        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        setDataAndType(uri.toString().toUri(), mimeType)
+      } else {
+        putExtra(Intent.EXTRA_STREAM, uri.toString().toUri())
+        type = mimeType
+      }
+    }
+    withContext(Dispatchers.Main) {
+      if (useChooser) {
+        val shareIntent = Intent.createChooser(sendIntent, null)
+        shareIntent.addFlags(FLAG_ACTIVITY_NEW_TASK)
+        androidAppContext.startActivity(shareIntent)
+      } else {
+        sendIntent.addFlags(FLAG_ACTIVITY_NEW_TASK)
+        androidAppContext.startActivity(sendIntent)
+      }
+    }
   }
 }
 
