@@ -174,7 +174,10 @@ tasks.withType<Test>().configureEach {
 multiplatformResources {
   resourcesPackage.set("chat.simplex.res")
   resourcesSourceSets {
-    getByName("commonMain").srcDirs(if (hasSimplexAssets) simplexAssetsLocal.resolve("MR") else file("src/commonMain/resources/assets/default/MR"))
+    getByName("commonMain").srcDirs(
+      file("src/commonMain/moko-resources"),
+      if (hasSimplexAssets) simplexAssetsLocal.resolve("MR") else file("src/commonMain/resources/assets/default/MR")
+    )
   }
 }
 

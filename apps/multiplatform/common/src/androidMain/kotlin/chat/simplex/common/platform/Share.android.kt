@@ -73,9 +73,9 @@ fun openOrShareFile(text: String, fileSource: CryptoFile, justOpen: Boolean, use
       }*/
       if (justOpen) {
         flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        setDataAndType(uri.toString().toUri(), mimeType)
+        setDataAndType(Uri.parse(uri.toString()), mimeType)
       } else {
-        putExtra(Intent.EXTRA_STREAM, uri.toString().toUri())
+        putExtra(Intent.EXTRA_STREAM, Uri.parse(uri.toString()))
         type = mimeType
       }
     }

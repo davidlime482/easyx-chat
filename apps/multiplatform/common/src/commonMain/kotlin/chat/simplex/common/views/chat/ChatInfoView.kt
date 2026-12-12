@@ -591,7 +591,7 @@ fun ChatInfoLayout(
             painterResource(MR.images.ic_verified_user),
             stringResource(MR.strings.super_paranoid_security),
             click = {
-              ModalManager.end.showModal(cardScreen = true) { close ->
+              ModalManager.end.showModalCloseable(cardScreen = true) { close ->
                 ParanoidSecurityView(contact.contactId, chatRh, close)
               }
             },
