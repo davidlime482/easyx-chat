@@ -19,7 +19,8 @@ git submodule update --init --recursive
 
 ```bash
 # Android debug APK, assembleGoogleDebug builds the flavor with the Play Billing dependency
-./gradlew assembleFossDebug
+# Use -Pandroid.injected.testOnly=false so sideloading the APK is allowed by Android package installer.
+./gradlew assembleFossDebug -Pandroid.injected.testOnly=false
 
 # Android release APK, distributed via F-Droid and GitHub
 ./gradlew assembleFossRelease
