@@ -1,21 +1,17 @@
 name: desktop-linux
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       claude:
-        description: Also run the Claude job, which spends the Claude subscription's usage limits
         type: boolean
         default: false
       backend:
-        description: Also start the test backend
         type: boolean
         default: false
       release:
-        description: Also test the latest released app, to tell a branch's failure from the runner's
         type: boolean
         default: false
-  workflow_call:
 
 permissions:
   contents: read
