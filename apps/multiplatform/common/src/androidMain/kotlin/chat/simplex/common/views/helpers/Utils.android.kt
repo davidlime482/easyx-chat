@@ -182,7 +182,8 @@ internal val imageMemoryCache by lazy {
   MemoryCache.Builder(androidAppContext).maxSizeBytes(memoryClassMB * 1024 * 1024 / 8).build()
 }
 
-internal fun loadedImageKey(file: CIFile): String = "${file.fileId} ${file.fileSource?.filePath}"
+internal fun loadedImageKey(file: CIFile): String =
+  "${file.fileId} ${file.fileSource?.filePath} ${ChatModel.currentUser.value?.userId}:${file.fileSource?.paranoidSecurityRemoteHostId}:${file.fileSource?.paranoidSecurityContactId}"
 
 private val loadedImageCache by lazy {
   val memoryClassMB = (androidAppContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
@@ -212,15 +213,22 @@ actual suspend fun getLoadedImage(file: CIFile?): Pair<ImageBitmap, ByteArray>? 
     val key = loadedImageKey(file)
     try {
       val data = loadedImageCache[key] ?: run {
-        val data = if (file.fileSource?.cryptoArgs != null) {
+        val data = if (file.fileSource?.paranoidSecurityContactId != null) {
           try {
-            readCryptoFile(getAppFilePath(file.fileSource.filePath), file.fileSource.cryptoArgs)
+            file.fileSource.decryptedGetOrCreate()?.toFile()?.readBytes() ?: return null
+          } catch (e: Exception) {
+            Log.e(TAG, "Unable to decrypt additional crypto file: " + e.stackTraceToString())
+            return null
+          }
+        } else if (file.fileSource?.cryptoArgs != null) {
+          try {
+            readCryptoFile(filePath, file.fileSource.cryptoArgs)
           } catch (e: Exception) {
             Log.e(TAG, "Unable to read crypto file: " + e.stackTraceToString())
             return null
           }
         } else {
-          File(getAppFilePath(file.fileName)).readBytes()
+          File(filePath).readBytes()
         }
         if (!isImageFile(data)) return null
         data.also { if (it.size <= loadedImageCache.maxSize() / 2) loadedImageCache.put(key, it) }

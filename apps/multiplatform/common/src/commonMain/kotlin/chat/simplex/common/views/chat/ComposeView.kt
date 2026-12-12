@@ -865,7 +865,9 @@ fun ComposeView(
           scope = cInfo.groupChatScope(),
           itemId = ei.meta.itemId,
           updatedMessage = UpdatedMessage(updateMsgContent(oldMsgContent), cs.memberMentions),
-          live = live
+          live = live,
+          paranoidMessageId = ei.paranoidMessageId,
+          paranoidFileName = ei.file?.fileName
         )
         if (updatedItem != null) {
           withContext(Dispatchers.Main) {

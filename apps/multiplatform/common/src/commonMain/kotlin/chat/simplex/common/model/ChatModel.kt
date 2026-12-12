@@ -446,6 +446,10 @@ object ChatModel {
      * If you use api call to get the items, use just [add] instead of [addToChatItems].
      * Never modify underlying list directly because it produces unexpected results in ChatView's LazyColumn (setting by index is ok) */
     val chatItems = mutableStateOf(SnapshotStateList<ChatItem>())
+    private val appliedParanoidReactionRecords = mutableSetOf<String>()
+    fun markParanoidReactionApplied(recordId: String) {
+      appliedParanoidReactionRecords.add(recordId)
+    }
     // set listener here that will be notified on every add/delete of a chat item
     val chatState = ActiveChatState()
 
@@ -692,6 +696,9 @@ object ChatModel {
       }
 
     suspend fun upsertChatItem(rhId: Long?, cInfo: ChatInfo, cItem: ChatItem): Boolean {
+      if (cItem.paranoidReaction != null) {
+        return applyParanoidReactionRecord(rhId, cInfo, cItem)
+      }
       var itemAdded = false
       // update chat list
       if (cInfo.groupChatScope() == null) {
@@ -723,6 +730,9 @@ object ChatModel {
     }
 
     suspend fun applyChatItemUpdate(rhId: Long?, cInfo: ChatInfo, cItem: ChatItem, prevItem: ChatItem): Boolean {
+      if (cItem.paranoidReaction != null) {
+        return applyParanoidReactionRecord(rhId, cInfo, cItem)
+      }
       var itemAdded = false
       val asNew = cItem.isAsNew(prevItem)
       if (cInfo.groupChatScope() == null) {
@@ -772,6 +782,29 @@ object ChatModel {
         }
       }
       return itemAdded
+    }
+
+    private suspend fun applyParanoidReactionRecord(rhId: Long?, cInfo: ChatInfo, record: ChatItem): Boolean {
+      val reaction = record.paranoidReaction ?: return false
+      val recordId = record.paranoidMessageId ?: return true
+      val target = chatItems.value.firstOrNull { it.paranoidMessageId == reaction.targetMessageId }
+        ?: chats.value.firstOrNull { it.id == cInfo.id && it.remoteHostId == rhId }
+          ?.chatItems?.firstOrNull { it.paranoidMessageId == reaction.targetMessageId }
+        ?: return true
+      if (!appliedParanoidReactionRecords.add(recordId)) return true
+      val updatedTarget = target.withParanoidReaction(reaction, record.chatDir.sent)
+      withContext(Dispatchers.Main) {
+        val loadedIndex = chatItems.value.indexOfFirst { it.id == target.id }
+        if (loadedIndex >= 0) chatItems.value[loadedIndex] = updatedTarget
+        val chatIndex = getChatIndex(rhId, cInfo.id)
+        if (chatIndex >= 0) {
+          val chat = chats.value[chatIndex]
+          chats.value[chatIndex] = chat.copy(
+            chatItems = chat.chatItems.map { if (it.id == target.id) updatedTarget else it }
+          )
+        }
+      }
+      return true
     }
 
     private fun replaceLoadedChatItem(cItem: ChatItem): Boolean {
@@ -3715,7 +3748,11 @@ data class ChatItem (
   val mentions: Map<String, CIMention>? = null,
   val quotedItem: CIQuote? = null,
   val reactions: List<CIReactionCount>,
-  val file: CIFile? = null
+  val file: CIFile? = null,
+  @Transient val paranoidMessageId: String? = null,
+  @Transient val paranoidReaction: ParanoidReaction? = null,
+  @Transient val paranoidEncryptionMissing: Boolean = false,
+  @Transient val paranoidDecryptionFailed: Boolean = false
 ) {
   val id: Long get() = meta.itemId
   val timestampText: String get() = meta.timestampText
@@ -4997,7 +5034,10 @@ data class CIFile(
 @Serializable
 data class CryptoFile(
   val filePath: String,
-  val cryptoArgs: CryptoFileArgs?
+  val cryptoArgs: CryptoFileArgs?,
+  @Transient val paranoidSecurityContactId: Long? = null,
+  @Transient val paranoidSecurityRemoteHostId: Long? = null,
+  @Transient val paranoidOriginalFileName: String? = null
 ) {
 
   val isAbsolutePath: Boolean
@@ -5005,6 +5045,8 @@ data class CryptoFile(
 
   @Transient
   private var tmpFile: File? = null
+  @Transient
+  private var additionalTmpFile: File? = null
 
   fun createTmpFileIfNeeded(): File {
     if (tmpFile == null) {
@@ -5016,25 +5058,63 @@ data class CryptoFile(
     return tmpFile!!
   }
 
+  private fun createAdditionalTmpFileIfNeeded(): File {
+    if (additionalTmpFile == null) {
+      val tmpFile = File(tmpDir, UUID.randomUUID().toString())
+      tmpFile.deleteOnExit()
+      ChatModel.filesToDelete.add(tmpFile)
+      additionalTmpFile = tmpFile
+    }
+    return additionalTmpFile!!
+  }
+
   fun deleteTmpFile() {
     tmpFile?.delete()
+    additionalTmpFile?.delete()
   }
 
   private fun decryptToTmpFile(): URI? {
     val absoluteFilePath = if (isAbsolutePath) filePath else getAppFilePath(filePath)
-    val tmpFile = createTmpFileIfNeeded()
-    try {
-      decryptCryptoFile(absoluteFilePath, cryptoArgs ?: return null, tmpFile.absolutePath)
+    var fileForAdditionalDecryption = File(absoluteFilePath)
+    if (cryptoArgs != null) {
+      val decryptedFile = createTmpFileIfNeeded()
+      try {
+        decryptCryptoFile(absoluteFilePath, cryptoArgs, decryptedFile.absolutePath)
+      } catch (e: Exception) {
+        Log.e(TAG, "Unable to decrypt crypto file: " + e.stackTraceToString())
+        AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())
+        return null
+      }
+      fileForAdditionalDecryption = decryptedFile
+    }
+    val contactId = paranoidSecurityContactId
+      ?: return if (cryptoArgs != null) fileForAdditionalDecryption.toURI() else null
+    val additionalPassphrase = try {
+      checkNotNull(ParanoidSecurityStore.passphrase(paranoidSecurityRemoteHostId, contactId)) {
+        "The Super paranoid security passphrase for this contact is unavailable"
+      }
     } catch (e: Exception) {
-      Log.e(TAG, "Unable to decrypt crypto file: " + e.stackTraceToString())
+      Log.e(TAG, "Unable to access the additional crypto key: " + e.stackTraceToString())
+      AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.message)
+      return null
+    }
+    val additionalFile = createAdditionalTmpFileIfNeeded()
+    try {
+      kageDecryptFile(additionalPassphrase, fileForAdditionalDecryption.absolutePath, additionalFile.absolutePath)
+    } catch (e: Exception) {
+      Log.e(TAG, "Unable to decrypt additional crypto file: " + e.stackTraceToString())
       AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())
       return null
     }
-    return tmpFile.toURI()
+    return additionalFile.toURI()
   }
 
+  private fun cacheKey(): String =
+    if (paranoidSecurityContactId == null) filePath
+    else "$filePath#${ChatModel.currentUser.value?.userId ?: 0}:${paranoidSecurityRemoteHostId ?: 0}:$paranoidSecurityContactId"
+
   fun decryptedGet(): URI? {
-    val decrypted = decryptedUris[filePath]
+    val decrypted = decryptedUris[cacheKey()]
     return if (decrypted != null && decrypted.toFile().exists()) {
       decrypted
     } else {
@@ -5045,7 +5125,7 @@ data class CryptoFile(
   fun decryptedGetOrCreate(): URI? {
     val decrypted = decryptedGet() ?: decryptToTmpFile()
     if (decrypted != null) {
-      decryptedUris[filePath] = decrypted
+      decryptedUris[cacheKey()] = decrypted
     }
     return decrypted
   }

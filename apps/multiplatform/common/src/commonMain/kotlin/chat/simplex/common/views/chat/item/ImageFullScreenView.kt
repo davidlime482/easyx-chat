@@ -153,7 +153,12 @@ fun ImageFullScreenView(imageProvider: () -> ImageGalleryProvider, close: () -> 
           FullScreenImageView(modifier, data, imageBitmap)
         } else if (media is ProviderMedia.Video) {
           val preview = remember(media.uri.path) { base64ToBitmap(media.preview) }
-          val uriDecrypted = remember(media.uri.path) { mutableStateOf(if (media.fileSource?.cryptoArgs == null) media.uri else media.fileSource.decryptedGet()) }
+          val uriDecrypted = remember(media.uri.path) {
+            mutableStateOf(
+              if (media.fileSource?.cryptoArgs == null && media.fileSource?.paranoidSecurityContactId == null) media.uri
+              else media.fileSource?.decryptedGet()
+            )
+          }
           val decrypted = uriDecrypted.value
           if (decrypted != null) {
             // settledCurrentPage finishes **only** when fully swiped

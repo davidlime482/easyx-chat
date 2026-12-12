@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Density
 import chat.simplex.common.model.CIFile
+import chat.simplex.common.model.ChatModel
 import chat.simplex.common.model.readCryptoFile
 import chat.simplex.common.platform.*
 import chat.simplex.common.simplexWindowState
@@ -140,11 +141,18 @@ actual suspend fun getLoadedImage(file: CIFile?): Pair<ImageBitmap, ByteArray>? 
     filePath = getLoadedFilePath(file)
   }
   return if (filePath != null) {
-    loadedImageCache[filePath] ?: try {
-      val data = if (file?.fileSource?.cryptoArgs != null) readCryptoFile(filePath, file.fileSource.cryptoArgs) else File(filePath).readBytes()
+    val cacheKey = "$filePath ${file?.fileId} ${ChatModel.currentUser.value?.userId}:${file?.fileSource?.paranoidSecurityRemoteHostId}:${file?.fileSource?.paranoidSecurityContactId}"
+    loadedImageCache[cacheKey] ?: try {
+      val data = if (file?.fileSource?.paranoidSecurityContactId != null) {
+        file.fileSource.decryptedGetOrCreate()?.toFile()?.readBytes() ?: return null
+      } else if (file?.fileSource?.cryptoArgs != null) {
+        readCryptoFile(filePath, file.fileSource.cryptoArgs)
+      } else {
+        File(filePath).readBytes()
+      }
       if (!isImageFile(data)) return null
       val bitmap = decodeBoundedImage(data, MAX_THUMBNAIL_DIMENSION)
-      (bitmap to data).also { loadedImageCache[filePath] = it }
+      (bitmap to data).also { loadedImageCache[cacheKey] = it }
     } catch (e: Throwable) {
       Log.e(TAG, "Unable to load image: " + e.stackTraceToString())
       null

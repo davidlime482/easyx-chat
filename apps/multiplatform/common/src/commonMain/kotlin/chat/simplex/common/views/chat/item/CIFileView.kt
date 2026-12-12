@@ -189,10 +189,10 @@ fun CIFileView(
   }
 
   val showOpenSaveMenu = rememberSaveable(file?.fileId) { mutableStateOf(false) }
-  val ext = file?.fileSource?.filePath?.substringAfterLast(".")?.takeIf { it.isNotBlank() }
+  val ext = file?.fileName?.substringAfterLast(".")?.takeIf { it.isNotBlank() }
   val loadedFilePath = if (appPlatform.isAndroid && file?.fileSource != null && !isMarkdownFile(file)) getLoadedFilePath(file) else null
   if (loadedFilePath != null && file?.fileSource != null) {
-    val encrypted = file.fileSource.cryptoArgs != null
+    val encrypted = file.fileSource.cryptoArgs != null || file.fileSource.paranoidSecurityContactId != null
     SaveOrOpenFileMenu(showOpenSaveMenu, encrypted, ext, File(loadedFilePath).toURI(), file.fileSource, saveFile = { fileAction() })
   }
   val onClick: () -> Unit = {
@@ -340,21 +340,21 @@ fun rememberSaveFileLauncher(ciFile: CIFile?): FileChooserLauncher =
   rememberFileChooserLauncher(false, ciFile) { to: URI? ->
     val filePath = getLoadedFilePath(ciFile)
     if (filePath != null && to != null) {
-      if (ciFile?.fileSource?.cryptoArgs != null) {
-        createTmpFileAndDelete { tmpFile ->
-          try {
-            decryptCryptoFile(filePath, ciFile.fileSource.cryptoArgs, tmpFile.absolutePath)
-          } catch (e: Exception) {
-            Log.e(TAG, "Unable to decrypt crypto file: " + e.stackTraceToString())
-            AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())
-            tmpFile.delete()
-            return@createTmpFileAndDelete
+      withBGApi {
+        val source = ciFile?.fileSource
+        if (source != null && (source.cryptoArgs != null || source.paranoidSecurityContactId != null)) {
+          val decrypted = source.decryptedGetOrCreate()
+          if (decrypted == null) {
+            AlertManager.shared.showAlertMsg(
+              title = generalGetString(MR.strings.error),
+              text = generalGetString(MR.strings.paranoid_file_decryption_failed)
+            )
+            return@withBGApi
           }
-          copyFileToFile(tmpFile, to) {}
-          tmpFile.delete()
+          copyFileToFile(decrypted.toFile(), to) {}
+        } else {
+          copyFileToFile(File(filePath), to) {}
         }
-      } else {
-        copyFileToFile(File(filePath), to) {}
       }
     }
   }

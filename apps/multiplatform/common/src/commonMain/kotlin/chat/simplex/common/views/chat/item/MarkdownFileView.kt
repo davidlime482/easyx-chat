@@ -95,8 +95,15 @@ fun showMarkdownFile(file: CIFile) {
       return@withLongRunningApi
     }
     val bytes = try {
-      val cryptoArgs = file.fileSource?.cryptoArgs
-      if (cryptoArgs != null) readCryptoFile(filePath, cryptoArgs) else File(filePath).readBytes()
+      val fileSource = file.fileSource
+      if (fileSource?.paranoidSecurityContactId != null) {
+        fileSource.decryptedGetOrCreate()?.toFile()?.readBytes()
+          ?: throw IllegalStateException("Unable to decrypt additional crypto file")
+      } else if (fileSource?.cryptoArgs != null) {
+        readCryptoFile(filePath, fileSource.cryptoArgs)
+      } else {
+        File(filePath).readBytes()
+      }
     } catch (e: Exception) {
       AlertManager.shared.showAlertMsg(generalGetString(MR.strings.error), e.message)
       return@withLongRunningApi
