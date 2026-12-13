@@ -19,9 +19,16 @@ on:
         description: Also build the core library for 32-bit Arm (armeabi-v7a)
         type: boolean
         default: false
+      build_release_apk:
+        description: Also build unsigned FOSS release APKs
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       armv7a:
+        type: boolean
+        default: false
+      build_release_apk:
         type: boolean
         default: false
 
@@ -42,6 +49,8 @@ env:
   BACKEND_PKG: desktop-linux-backend.tar.gz
   APK: android-foss-arm64-v8a-debug.apk
   APK32: android-foss-armeabi-v7a-debug.apk
+  APK_RELEASE: android-foss-arm64-v8a-release.apk
+  APK32_RELEASE: android-foss-armeabi-v7a-release.apk
 
 jobs:
   plan:
@@ -235,7 +244,7 @@ jobs:
     needs: [plan, core-armv7a]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.run-armv7a == 'true' && needs.core-armv7a.result != 'cancelled' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -274,11 +283,29 @@ jobs:
           cp "android/build/intermediates/apk/foss/debug/$APK32" "$RUNNER_TEMP/apk"
           unzip -l "$RUNNER_TEMP/apk/$APK32" | grep -E ' lib/'
 
+      - name: Build unsigned release APK
+        if: inputs.build_release_apk
+        working-directory: apps/multiplatform
+        run: |
+          ./gradlew --no-daemon --console=plain -Psimplex.assets.dir=../../assets -Pandroid.injected.build.abi=armeabi-v7a -Pandroid.injected.testOnly=false :android:assembleFossRelease
+          cp "android/build/intermediates/apk/foss/release/$APK32_RELEASE" "$RUNNER_TEMP/apk"
+          unzip -l "$RUNNER_TEMP/apk/$APK32_RELEASE" | grep -E ' lib/'
+
       - name: Upload app
         uses: actions/upload-artifact@v7
         with:
           name: android-app-armeabi-v7a
           path: ${{ runner.temp }}/apk/${{ env.APK32 }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload unsigned release APK
+        if: inputs.build_release_apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-armeabi-v7a
+          path: ${{ runner.temp }}/apk/${{ env.APK32_RELEASE }}
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
@@ -370,12 +397,30 @@ jobs:
           ls -la "$RUNNER_TEMP/apk"
           unzip -l "$RUNNER_TEMP/apk/$APK" | grep -E ' lib/'
 
+      - name: Build unsigned release APK
+        if: ${{ inputs.build_release_apk && !cancelled() && steps.core.outcome == 'success' }}
+        working-directory: apps/multiplatform
+        run: |
+          ./gradlew --no-daemon --console=plain -Psimplex.assets.dir=../../assets -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false :android:assembleFossRelease
+          cp "android/build/intermediates/apk/foss/release/$APK_RELEASE" "$RUNNER_TEMP/apk"
+          unzip -l "$RUNNER_TEMP/apk/$APK_RELEASE" | grep -E ' lib/'
+
       - name: Upload app
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: android-app
           path: ${{ runner.temp }}/apk/${{ env.APK }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload unsigned release APK
+        if: ${{ inputs.build_release_apk && !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-arm64-v8a
+          path: ${{ runner.temp }}/apk/${{ env.APK_RELEASE }}
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
