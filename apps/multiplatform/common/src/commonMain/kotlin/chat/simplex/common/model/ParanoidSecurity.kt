@@ -18,7 +18,7 @@ object ParanoidSecurityStrings {
   const val save = "Save and enable encryption"
   const val enabled = "Encrypt messages for this contact"
   const val remove = "Remove shared passphrase"
-  const val invalidPhrase = "Enter exactly 8 words from the supported word list."
+  const val invalidPhrase = "Enter exactly 10 words from the supported word list."
   const val invalidQr = "This QR code is not a Super paranoid security passphrase."
   const val enabledStatus = "Additional encryption is enabled for this contact."
   const val disabledStatus = "Additional encryption is disabled for this contact."

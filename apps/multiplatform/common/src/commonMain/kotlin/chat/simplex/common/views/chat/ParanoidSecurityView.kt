@@ -20,7 +20,7 @@ import chat.simplex.res.MR
 import dev.icerock.moko.resources.compose.stringResource
 
 private const val PARANOID_QR_PREFIX = "easyx-paranoid-v1:"
-private const val PARANOID_PASSPHRASE_WORD_COUNT = 8
+private const val PARANOID_PASSPHRASE_WORD_COUNT = 10
 
 @Composable
 fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
@@ -35,7 +35,6 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
   }
   var enabled by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config?.enabled ?: false) }
   var hasConfig by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config != null) }
-  val scanQr = remember { mutableStateOf(false) }
 
   ModalView(close = close, cardScreen = true) {
     ColumnWithScrollBar(Modifier.fillMaxWidth()) {
@@ -64,20 +63,26 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
         Modifier.fillMaxWidth().padding(horizontal = DEFAULT_PADDING),
         horizontalArrangement = Arrangement.Center
       ) {
-        Button(onClick = { scanQr.value = !scanQr.value }) {
-          Text(ParanoidSecurityStrings.scanQr)
-        }
-      }
-      if (scanQr.value) {
-        QRCodeScanner(showQRCodeScanner = scanQr) { scanned ->
-          if (!scanned.startsWith(PARANOID_QR_PREFIX)) {
-            AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
-            false
-          } else {
-            passphrase = scanned.removePrefix(PARANOID_QR_PREFIX).trim().lowercase()
-            scanQr.value = false
-            true
+        Button(onClick = {
+          ModalManager.end.showModalCloseable(showClose = true, cardScreen = true) { closeScanner ->
+            ColumnWithScrollBar {
+              AppBarTitle(ParanoidSecurityStrings.scanQr)
+              QRCodeScanner { scanned ->
+                val scannedPassphrase = scanned.toParanoidPassphraseQr()
+                if (scannedPassphrase == null) {
+                  AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
+                  false
+                } else {
+                  passphrase = scannedPassphrase
+                  closeScanner()
+                  true
+                }
+              }
+              SectionBottomSpacer()
+            }
           }
+        }) {
+          Text(ParanoidSecurityStrings.scanQr)
         }
       }
       if (hasConfig) {
@@ -133,7 +138,7 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
           Text(ParanoidSecurityStrings.save)
         }
         if (hasConfig) {
-          TextButton(onClick = {
+          Button(onClick = {
             AlertManager.shared.showAlertDialog(
               title = ParanoidSecurityStrings.keyChangeTitle,
               text = ParanoidSecurityStrings.keyChangeWarning,
@@ -152,4 +157,13 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
       SectionBottomSpacer()
     }
   }
+}
+
+private fun String.toParanoidPassphraseQr(): String? {
+  if (!startsWith(PARANOID_QR_PREFIX)) return null
+  val words = removePrefix(PARANOID_QR_PREFIX).trim().lowercase().split(Regex("\\s+"))
+  if (words.size != PARANOID_PASSPHRASE_WORD_COUNT || words.any { it !in ParanoidWordlist.words }) {
+    return null
+  }
+  return words.joinToString(" ")
 }
