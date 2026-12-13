@@ -10,8 +10,6 @@ import androidx.compose.ui.Modifier
 import chat.simplex.common.model.ParanoidSecurityStore
 import chat.simplex.common.model.ParanoidSecurityStrings
 import chat.simplex.common.model.ParanoidWordlist
-import chat.simplex.common.platform.Log
-import chat.simplex.common.platform.TAG
 import chat.simplex.common.platform.generateSecureWordPassphrase
 import chat.simplex.common.platform.ColumnWithScrollBar
 import chat.simplex.common.ui.theme.DEFAULT_PADDING
@@ -20,34 +18,23 @@ import chat.simplex.common.views.newchat.QRCode
 import chat.simplex.common.views.newchat.QRCodeScanner
 import chat.simplex.res.MR
 import dev.icerock.moko.resources.compose.stringResource
-import kotlinx.coroutines.channels.Channel
 
 private const val PARANOID_QR_PREFIX = "easyx-paranoid-v1:"
 private const val PARANOID_PASSPHRASE_WORD_COUNT = 10
 
 @Composable
-fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
+fun ModalData.ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
   val config = remember(contactId, remoteHostId) {
     ParanoidSecurityStore.config(remoteHostId, contactId)
   }
   var passphrase by remember(contactId, remoteHostId) {
-    mutableStateOf(
+    stateGetOrPut("paranoidPassphrase:$remoteHostId:$contactId") {
       config?.let { ParanoidSecurityStore.passphrase(remoteHostId, contactId) }
         ?: generateSecureWordPassphrase(ParanoidWordlist.words, PARANOID_PASSPHRASE_WORD_COUNT)
-    )
+    }
   }
   var enabled by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config?.enabled ?: false) }
   var hasConfig by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config != null) }
-  val scannedPassphrases = remember(contactId, remoteHostId) { Channel<String>(Channel.CONFLATED) }
-
-  LaunchedEffect(contactId, remoteHostId, scannedPassphrases) {
-    for (scannedPassphrase in scannedPassphrases) {
-      passphrase = scannedPassphrase
-    }
-  }
-  DisposableEffect(scannedPassphrases) {
-    onDispose { scannedPassphrases.close() }
-  }
 
   ModalView(close = close, cardScreen = true) {
     ColumnWithScrollBar(Modifier.fillMaxWidth()) {
@@ -86,10 +73,7 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
                   AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
                   false
                 } else {
-                  val result = scannedPassphrases.trySend(scannedPassphrase)
-                  if (result.isFailure) {
-                    Log.d(TAG, "Ignoring passphrase scanned after the security view was closed")
-                  }
+                  passphrase = scannedPassphrase
                   closeScanner()
                   true
                 }
