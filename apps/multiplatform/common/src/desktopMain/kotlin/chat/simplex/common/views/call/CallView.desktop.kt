@@ -41,22 +41,33 @@ actual fun ActiveCallView() {
       when (val r = apiMsg.resp) {
         is WCallResponse.Capabilities -> withBGApi {
           val callType = CallType(call.initialCallType, r.capabilities)
-          chatModel.controller.apiSendCallInvitation(callRh, call.contact, callType)
+          if (!chatModel.controller.apiSendCallInvitation(callRh, call.contact, callType)) {
+            chatModel.callManager.endCall(call)
+            return@withBGApi
+          }
           chatModel.activeCall.value = call.copy(callState = CallState.InvitationSent, localCapabilities = r.capabilities)
           CallSoundsPlayer.startConnectingCallSound(scope)
           activeCallWaitDeliveryReceipt(scope)
         }
         is WCallResponse.Offer -> withBGApi {
-          chatModel.controller.apiSendCallOffer(callRh, call.contact, r.offer, r.iceCandidates, call.initialCallType, r.capabilities)
+          if (!chatModel.controller.apiSendCallOffer(callRh, call.contact, r.offer, r.iceCandidates, call.initialCallType, r.capabilities)) {
+            chatModel.callManager.endCall(call)
+            return@withBGApi
+          }
           chatModel.activeCall.value = call.copy(callState = CallState.OfferSent, localCapabilities = r.capabilities)
         }
         is WCallResponse.Answer -> withBGApi {
-          chatModel.controller.apiSendCallAnswer(callRh, call.contact, r.answer, r.iceCandidates)
+          if (!chatModel.controller.apiSendCallAnswer(callRh, call.contact, r.answer, r.iceCandidates)) {
+            chatModel.callManager.endCall(call)
+            return@withBGApi
+          }
           chatModel.activeCall.value = call.copy(callState = CallState.Negotiated)
           CallSoundsPlayer.stop()
         }
         is WCallResponse.Ice -> withBGApi {
-          chatModel.controller.apiSendCallExtraInfo(callRh, call.contact, r.session, r.iceCandidates)
+          if (!chatModel.controller.apiSendCallExtraInfo(callRh, call.contact, r.session, r.iceCandidates)) {
+            chatModel.callManager.endCall(call)
+          }
         }
         is WCallResponse.Connection ->
           // the call is restored and NOT sent to the core
@@ -122,6 +133,10 @@ actual fun ActiveCallView() {
           else -> {}
         }
         is WCallResponse.Error -> {
+          Log.e(TAG, "ActiveCallView: command error ${r.message}")
+          if (apiMsg.command is WCallCommand.Offer || apiMsg.command is WCallCommand.Answer) {
+            AlertManager.shared.showAlertMsg(generalGetString(MR.strings.error), r.message)
+          }
           when (apiMsg.command) {
             is WCallCommand.Capabilities -> chatModel.callCommand.add(WCallCommand.Permission(
               title = generalGetString(MR.strings.call_desktop_permission_denied_title),
@@ -130,7 +145,6 @@ actual fun ActiveCallView() {
             ))
             else -> {}
           }
-          Log.e(TAG, "ActiveCallView: command error ${r.message}")
         }
       }
     }

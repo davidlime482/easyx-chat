@@ -18,6 +18,7 @@ import chat.simplex.common.views.newchat.QRCode
 import chat.simplex.common.views.newchat.QRCodeScanner
 import chat.simplex.res.MR
 import dev.icerock.moko.resources.compose.stringResource
+import kotlinx.coroutines.channels.Channel
 
 private const val PARANOID_QR_PREFIX = "easyx-paranoid-v1:"
 private const val PARANOID_PASSPHRASE_WORD_COUNT = 10
@@ -35,6 +36,16 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
   }
   var enabled by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config?.enabled ?: false) }
   var hasConfig by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config != null) }
+  val scannedPassphrases = remember(contactId, remoteHostId) { Channel<String>(Channel.CONFLATED) }
+
+  LaunchedEffect(contactId, remoteHostId, scannedPassphrases) {
+    for (scannedPassphrase in scannedPassphrases) {
+      passphrase = scannedPassphrase
+    }
+  }
+  DisposableEffect(scannedPassphrases) {
+    onDispose { scannedPassphrases.close() }
+  }
 
   ModalView(close = close, cardScreen = true) {
     ColumnWithScrollBar(Modifier.fillMaxWidth()) {
@@ -73,7 +84,7 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
                   AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
                   false
                 } else {
-                  passphrase = scannedPassphrase
+                  scannedPassphrases.send(scannedPassphrase)
                   closeScanner()
                   true
                 }
