@@ -8,6 +8,27 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
+object ParanoidSecurityStrings {
+  const val superParanoidSecurity = "Super paranoid security"
+  const val description = "Add a separate Kage symmetric-encryption layer for this direct contact. Both people must use the same passphrase and EasyX-compatible encryption. Share the QR code or passphrase offline; do not send it in this chat. Secure sends omit server-side reply links to avoid exposing quoted text."
+  const val passphrase = "Shared passphrase"
+  const val scanQr = "Scan passphrase QR code"
+  const val save = "Save and enable encryption"
+  const val enabled = "Encrypt messages for this contact"
+  const val remove = "Remove shared passphrase"
+  const val invalidPhrase = "Enter exactly 8 words from the supported word list."
+  const val invalidQr = "This QR code is not a Super paranoid security passphrase."
+  const val enabledStatus = "Additional encryption is enabled for this contact."
+  const val disabledStatus = "Additional encryption is disabled for this contact."
+  const val keyChangeTitle = "Change additional encryption key?"
+  const val keyChangeWarning = "Removing or changing this passphrase means earlier messages and attachments encrypted with it can no longer be decrypted on this device. Keep a secure copy of the current passphrase if you need to read them later. Both people must use the new passphrase before sending protected content."
+  const val replaceKey = "Replace passphrase"
+  const val reactionRequiresEncryptedMessage = "Encrypted reactions are available only on messages sent after Super paranoid security was enabled."
+  const val unencryptedWarning = "Warning: this message did not use the expected additional encryption."
+  const val decryptionFailed = "Unable to decrypt this message with the saved passphrase. Check the shared passphrase; the encrypted content is shown unchanged."
+  const val fileDecryptionFailed = "Unable to decrypt this attachment with the saved Super paranoid security passphrase."
+}
+
 @Serializable
 data class ParanoidSecurityConfig(
   val encryptedPassphrase: String,

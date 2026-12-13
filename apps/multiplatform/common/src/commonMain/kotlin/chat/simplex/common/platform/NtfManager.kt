@@ -47,8 +47,8 @@ abstract class NtfManager {
     ) {
       val messageText = hideSecrets(cItem, cInfo.isChannel)
       val warning = when {
-        cItem.paranoidDecryptionFailed -> generalGetString(MR.strings.paranoid_security_decryption_failed)
-        cItem.paranoidEncryptionMissing -> generalGetString(MR.strings.paranoid_security_unencrypted_warning)
+        cItem.paranoidDecryptionFailed -> ParanoidSecurityStrings.decryptionFailed
+        cItem.paranoidEncryptionMissing -> ParanoidSecurityStrings.unencryptedWarning
         else -> null
       }
       displayNotification(

@@ -1445,7 +1445,7 @@ object ChatController {
       val target = targetItem ?: return null
       val targetMessageId = target.paranoidMessageId
       if (targetMessageId == null) {
-        AlertManager.shared.showAlertMsg(generalGetString(MR.strings.paranoid_reaction_requires_encrypted_message))
+        AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.reactionRequiresEncryptedMessage)
         return null
       }
       val emoji = (reaction as? MsgReaction.Emoji)?.emoji ?: return null

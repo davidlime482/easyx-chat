@@ -589,7 +589,7 @@ fun ChatInfoLayout(
         if (appPlatform.isAndroid) {
           SettingsActionItem(
             painterResource(MR.images.ic_verified_user),
-            stringResource(MR.strings.super_paranoid_security),
+            ParanoidSecurityStrings.superParanoidSecurity,
             click = {
               ModalManager.end.showModalCloseable(cardScreen = true) { close ->
                 ParanoidSecurityView(contact.contactId, chat.remoteHostId, close)
