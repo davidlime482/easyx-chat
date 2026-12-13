@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import chat.simplex.common.model.ParanoidSecurityStore
 import chat.simplex.common.model.ParanoidSecurityStrings
 import chat.simplex.common.model.ParanoidWordlist
+import chat.simplex.common.platform.Log
+import chat.simplex.common.platform.TAG
 import chat.simplex.common.platform.generateSecureWordPassphrase
 import chat.simplex.common.platform.ColumnWithScrollBar
 import chat.simplex.common.ui.theme.DEFAULT_PADDING
@@ -84,7 +86,10 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
                   AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
                   false
                 } else {
-                  scannedPassphrases.send(scannedPassphrase)
+                  val result = scannedPassphrases.trySend(scannedPassphrase)
+                  if (result.isFailure) {
+                    Log.d(TAG, "Ignoring passphrase scanned after the security view was closed")
+                  }
                   closeScanner()
                   true
                 }
