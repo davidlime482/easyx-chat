@@ -12,7 +12,7 @@ import kotlinx.serialization.encodeToString
 
 object ParanoidSecurityStrings {
   const val superParanoidSecurity = "Super paranoid security"
-  const val description = "Add a separate age passphrase-encryption layer for this direct contact. Both people must use the same passphrase and EasyX-compatible encryption. Share the QR code or passphrase offline; do not send it in this chat. Secure sends omit server-side reply links to avoid exposing quoted text."
+  const val description = "Add a separate age passphrase-encryption layer for this direct contact's messages, attachments, and call setup signaling. Both people must use the same passphrase and EasyX-compatible encryption. Share the QR code or passphrase offline; do not send it in this chat. Secure sends omit server-side reply links to avoid exposing quoted text."
   const val passphrase = "Shared passphrase"
   const val scanQr = "Scan passphrase QR code"
   const val save = "Save and enable encryption"
@@ -29,6 +29,7 @@ object ParanoidSecurityStrings {
   const val unencryptedWarning = "Warning: this message did not use the expected additional encryption."
   const val decryptionFailed = "Unable to decrypt this message with the saved passphrase. Check the shared passphrase; the encrypted content is shown unchanged."
   const val fileDecryptionFailed = "Unable to decrypt this attachment with the saved Super paranoid security passphrase."
+  const val callSignalingDecryptionFailed = "Call setup data could not be encrypted or decrypted. Both devices must have Super paranoid security enabled with the same passphrase."
 }
 
 @Serializable

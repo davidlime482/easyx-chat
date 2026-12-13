@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - master
+    tags:
+      - 'v*'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
@@ -18,6 +20,9 @@ jobs:
   android:
     name: Android build and emulator tests
     uses: ./.github/workflows/android-emu.yml
+    with:
+      armv7a: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      build_release_apk: ${{ startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: read
       actions: read
@@ -57,12 +62,61 @@ jobs:
               --prerelease
           fi
 
+  publish-release-apks:
+    name: Publish unsigned Android release APKs
+    needs: android
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Download unsigned arm64 APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-release-arm64-v8a
+          path: ${{ runner.temp }}/apk
+
+      - name: Download unsigned armeabi-v7a APK
+        uses: actions/download-artifact@v8
+        with:
+          name: android-release-armeabi-v7a
+          path: ${{ runner.temp }}/apk
+
+      - name: Create or update draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARM64_APK: ${{ runner.temp }}/apk/android-foss-arm64-v8a-release.apk
+          ARMV7A_APK: ${{ runner.temp }}/apk/android-foss-armeabi-v7a-release.apk
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::Refusing to upload unsigned APKs to a published release."
+              exit 1
+            fi
+            gh release upload "$TAG" \
+              "$ARM64_APK#EasyX-arm64-v8a-unsigned.apk" \
+              "$ARMV7A_APK#EasyX-armeabi-v7a-unsigned.apk" \
+              --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" \
+              "$ARM64_APK#EasyX-arm64-v8a-unsigned.apk" \
+              "$ARMV7A_APK#EasyX-armeabi-v7a-unsigned.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "EasyX $TAG" \
+              --notes "Unsigned FOSS release APKs built from commit $GITHUB_SHA. Sign before distribution." \
+              --draft
+          fi
+
   all-ok:
     name: all-ok
-    needs: [android, publish-debug-apk]
+    needs: [android, publish-debug-apk, publish-release-apks]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Fail when Android build or APK publishing failed
-        if: needs.android.result != 'success' || (needs.publish-debug-apk.result != 'success' && needs.publish-debug-apk.result != 'skipped')
+        if: needs.android.result != 'success' || (needs.publish-debug-apk.result != 'success' && needs.publish-debug-apk.result != 'skipped') || (needs.publish-release-apks.result != 'success' && needs.publish-release-apks.result != 'skipped')
         run: exit 1

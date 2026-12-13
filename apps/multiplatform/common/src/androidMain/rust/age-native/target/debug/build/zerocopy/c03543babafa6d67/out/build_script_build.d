@@ -1,5 +1,0 @@
-/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/zerocopy/c03543babafa6d67/out/build_script_build.d: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerocopy-0.8.66/build.rs
-
-/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/zerocopy/c03543babafa6d67/out/build_script_build: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerocopy-0.8.66/build.rs
-
-/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zerocopy-0.8.66/build.rs:

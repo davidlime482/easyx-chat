@@ -556,6 +556,14 @@ class AppPreferences {
 private const val MESSAGE_TIMEOUT: Int = 300_000_000
 
 object ChatController {
+  private const val PARANOID_CALL_SIGNAL_PREFIX = "EASYX-SPC1-CALL:"
+
+  @Serializable
+  private data class ParanoidCallSignaling(
+    val rtcSession: String?,
+    val rtcIceCandidates: String
+  )
+
   private var chatCtrl: ChatCtrl? = -1
   // Spec: spec/state.md#appPrefs
   val appPrefs: AppPreferences by lazy { AppPreferences() }
@@ -2331,6 +2339,73 @@ object ChatController {
     return emptyList()
   }
 
+  private fun callPassphrase(rh: Long?, contact: Contact): String? =
+    if (ParanoidSecurityStore.isEnabled(rh, contact.contactId)) {
+      checkNotNull(ParanoidSecurityStore.passphrase(rh, contact.contactId)) {
+        "The Super paranoid security call passphrase is unavailable"
+      }
+    } else {
+      null
+    }
+
+  private suspend fun encodeCallSignaling(
+    rh: Long?,
+    contact: Contact,
+    rtcSession: String?,
+    rtcIceCandidates: String
+  ): String? {
+    val passphrase = try {
+      callPassphrase(rh, contact)
+    } catch (e: Exception) {
+      Log.e(TAG, "Unable to access the call signaling passphrase: ${e.stackTraceToString()}")
+      AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.callSignalingDecryptionFailed)
+      rejectCallForSignalingError(rh, contact)
+      throw e
+    } ?: return null
+    val payload = json.encodeToString(ParanoidCallSignaling(rtcSession, rtcIceCandidates))
+    return try {
+      PARANOID_CALL_SIGNAL_PREFIX + ageEncrypt(passphrase, payload)
+    } catch (e: Exception) {
+      Log.e(TAG, "Unable to encrypt call signaling: ${e.stackTraceToString()}")
+      AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.callSignalingDecryptionFailed)
+      rejectCallForSignalingError(rh, contact)
+      throw e
+    }
+  }
+
+  private suspend fun decodeCallSignaling(
+    rh: Long?,
+    contact: Contact,
+    rtcSession: String?,
+    rtcIceCandidates: String
+  ): ParanoidCallSignaling? {
+    val encryptedSession = rtcSession?.startsWith(PARANOID_CALL_SIGNAL_PREFIX) == true
+    val hasEncryptedMarker = encryptedSession || rtcIceCandidates.startsWith(PARANOID_CALL_SIGNAL_PREFIX)
+    val passphrase = try {
+      callPassphrase(rh, contact)
+    } catch (e: Exception) {
+      Log.e(TAG, "Unable to access the call signaling passphrase: ${e.stackTraceToString()}")
+      AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.callSignalingDecryptionFailed)
+      return null
+    }
+    if (!hasEncryptedMarker && passphrase == null) {
+      return ParanoidCallSignaling(rtcSession, rtcIceCandidates)
+    }
+    if (!encryptedSession || passphrase == null || rtcIceCandidates.isNotEmpty()) {
+      AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.callSignalingDecryptionFailed)
+      return null
+    }
+    return try {
+      json.decodeFromString<ParanoidCallSignaling>(
+        ageDecrypt(passphrase, checkNotNull(rtcSession).removePrefix(PARANOID_CALL_SIGNAL_PREFIX))
+      )
+    } catch (e: Exception) {
+      Log.e(TAG, "Unable to decrypt call signaling: ${e.stackTraceToString()}")
+      AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.callSignalingDecryptionFailed)
+      null
+    }
+  }
+
   suspend fun apiSendCallInvitation(rh: Long?, contact: Contact, callType: CallType): Boolean {
     val r = sendCmd(rh, CC.ApiSendCallInvitation(contact, callType))
     return r.result is CR.CmdOk
@@ -2342,20 +2417,31 @@ object ChatController {
   }
 
   suspend fun apiSendCallOffer(rh: Long?, contact: Contact, rtcSession: String, rtcIceCandidates: String, media: CallMediaType, capabilities: CallCapabilities): Boolean {
-    val webRtcSession = WebRTCSession(rtcSession, rtcIceCandidates)
+    val encrypted = encodeCallSignaling(rh, contact, rtcSession, rtcIceCandidates)
+    val webRtcSession = if (encrypted == null) {
+      WebRTCSession(rtcSession, rtcIceCandidates)
+    } else {
+      WebRTCSession(encrypted, "")
+    }
     val callOffer = WebRTCCallOffer(CallType(media, capabilities), webRtcSession)
     val r = sendCmd(rh, CC.ApiSendCallOffer(contact, callOffer))
     return r.result is CR.CmdOk
   }
 
   suspend fun apiSendCallAnswer(rh: Long?, contact: Contact, rtcSession: String, rtcIceCandidates: String): Boolean {
-    val answer = WebRTCSession(rtcSession, rtcIceCandidates)
+    val encrypted = encodeCallSignaling(rh, contact, rtcSession, rtcIceCandidates)
+    val answer = if (encrypted == null) WebRTCSession(rtcSession, rtcIceCandidates) else WebRTCSession(encrypted, "")
     val r = sendCmd(rh, CC.ApiSendCallAnswer(contact, answer))
     return r.result is CR.CmdOk
   }
 
   suspend fun apiSendCallExtraInfo(rh: Long?, contact: Contact, rtcSession: String?, rtcIceCandidates: String): Boolean {
-    val extraInfo = WebRTCExtraInfo(rtcSession, rtcIceCandidates)
+    val encrypted = encodeCallSignaling(rh, contact, rtcSession, rtcIceCandidates)
+    val extraInfo = if (encrypted == null) {
+      WebRTCExtraInfo(rtcSession, rtcIceCandidates)
+    } else {
+      WebRTCExtraInfo(encrypted, "")
+    }
     val r = sendCmd(rh, CC.ApiSendCallExtraInfo(contact, extraInfo))
     return r.result is CR.CmdOk
   }
@@ -3623,24 +3709,61 @@ object ChatController {
         chatModel.callManager.reportNewIncomingCall(r.callInvitation.copy(remoteHostId = rhId))
       }
       is CR.CallOffer -> {
-        withCall(r, r.contact) { call ->
-          chatModel.activeCall.value = call.copy(callState = CallState.OfferReceived, hasSharedKey = r.sharedKey != null)
-          if (r.askConfirmation) {
-            showUnencryptedCallAlert(call) { processCallOffer(r) }
-          } else {
-            processCallOffer(r)
+        val signaling = decodeCallSignaling(
+          rhId,
+          r.contact,
+          r.offer.rtcSession,
+          r.offer.rtcIceCandidates
+        )
+        val session = signaling?.rtcSession
+        if (signaling == null || session == null) {
+          rejectCallForSignalingError(rhId, r.contact)
+        } else {
+          withCall(r, r.contact) { call ->
+            chatModel.activeCall.value = call.copy(callState = CallState.OfferReceived, hasSharedKey = r.sharedKey != null)
+            if (r.askConfirmation) {
+              showUnencryptedCallAlert(call) {
+                processCallOffer(r, WebRTCSession(session, signaling.rtcIceCandidates))
+              }
+            } else {
+              processCallOffer(r, WebRTCSession(session, signaling.rtcIceCandidates))
+            }
           }
         }
       }
       is CR.CallAnswer -> {
-        withCall(r, r.contact) { call ->
-          chatModel.activeCall.value = call.copy(callState = CallState.AnswerReceived)
-          chatModel.callCommand.add(WCallCommand.Answer(answer = r.answer.rtcSession, iceCandidates = r.answer.rtcIceCandidates))
+        val signaling = decodeCallSignaling(
+          rhId,
+          r.contact,
+          r.answer.rtcSession,
+          r.answer.rtcIceCandidates
+        )
+        val session = signaling?.rtcSession
+        if (signaling == null || session == null) {
+          rejectCallForSignalingError(rhId, r.contact)
+        } else {
+          withCall(r, r.contact) { call ->
+            chatModel.activeCall.value = call.copy(callState = CallState.AnswerReceived)
+            chatModel.callCommand.add(WCallCommand.Answer(answer = session, iceCandidates = signaling.rtcIceCandidates))
+          }
         }
       }
       is CR.CallExtraInfo -> {
-        withCall(r, r.contact) { _ ->
-          chatModel.callCommand.add(WCallCommand.Ice(iceCandidates = r.extraInfo.rtcIceCandidates, session = r.extraInfo.rtcSession))
+        val signaling = decodeCallSignaling(
+          rhId,
+          r.contact,
+          r.extraInfo.rtcSession,
+          r.extraInfo.rtcIceCandidates
+        )
+        if (signaling == null) {
+          rejectCallForSignalingError(rhId, r.contact)
+        } else {
+          withCall(r, r.contact) { _ ->
+            chatModel.callCommand.add(WCallCommand.Ice(
+              iceCandidates = signaling.rtcIceCandidates,
+              session = signaling.rtcSession
+            ))
+          }
         }
       }
       is CR.CallEnded -> {
@@ -3889,18 +4012,25 @@ object ChatController {
     }
   }
 
-  private fun processCallOffer(r: CR.CallOffer) {
+  private fun processCallOffer(r: CR.CallOffer, offer: WebRTCSession) {
     val useRelay = appPrefs.webrtcPolicyRelay.get()
     val iceServers = getIceServers()
     chatModel.callCommand.add(WCallCommand.Offer(
-      offer = r.offer.rtcSession,
-      iceCandidates = r.offer.rtcIceCandidates,
+      offer = offer.rtcSession,
+      iceCandidates = offer.rtcIceCandidates,
       media = r.callType.media,
       aesKey = r.sharedKey,
       iceServers = iceServers,
       relay = useRelay,
       canReconnect = r.contact.callReconnectSupported
     ))
+  }
+
+  private fun rejectCallForSignalingError(rh: Long?, contact: Contact) {
+    val call = chatModel.activeCall.value
+    if (call != null && call.remoteHostId == rh && call.contact.apiId == contact.apiId) {
+      withBGApi { chatModel.callManager.endCall(call) }
+    }
   }
 
   private fun showUnencryptedCallAlert(call: Call, onContinue: () -> Unit) {

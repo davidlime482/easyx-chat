@@ -136,6 +136,11 @@ actual object AudioPlayer: AudioPlayerInterface {
       Log.e(TAG, "No such file: ${fileSource.filePath}")
       return null
     }
+    val playableFilePath = if (fileSource.paranoidSecurityContactId != null) {
+      fileSource.decryptedGetOrCreate()?.toFile()?.absolutePath ?: return null
+    } else {
+      absoluteFilePath
+    }
 
     VideoPlayerHolder.stopAll()
     RecorderInterface.stopRecording?.invoke()
@@ -147,7 +152,7 @@ actual object AudioPlayer: AudioPlayerInterface {
         if (fileSource.cryptoArgs != null) {
           player.setDataSource(CryptoMediaSource(readCryptoFile(absoluteFilePath, fileSource.cryptoArgs)))
         } else {
-          player.setDataSource(absoluteFilePath)
+          player.setDataSource(playableFilePath)
         }
       }.onFailure {
         Log.e(TAG, it.stackTraceToString())
