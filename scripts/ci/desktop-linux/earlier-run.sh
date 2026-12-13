@@ -11,12 +11,10 @@ branch=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}
 head_repository=$(jq ".pull_request.head.repo.id // $GITHUB_REPOSITORY_ID" "$GITHUB_EVENT_PATH")
 default_branch=$(jq -r ".repository.default_branch // empty" "$GITHUB_EVENT_PATH")
 artifacts=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100")
-trusted_default_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs" \
-  -f branch="$default_branch" -f event=push -F per_page=100 \
-  | jq --argjson repository_id "$GITHUB_REPOSITORY_ID" '
-    [.workflow_runs[]
-      | select(.event == "push" and .head_repository.id == $repository_id)
-      | .id]')
+trusted_default_runs=$(gh run list --repo "$GITHUB_REPOSITORY" --branch "$default_branch" \
+  --limit 100 --json databaseId,event,headBranch \
+  | jq --arg default_branch "$default_branch" '
+    [.[] | select(.event == "push" and .headBranch == $default_branch) | .databaseId]')
 run_id=$(jq -r --arg branch "$branch" --argjson head_repository "$head_repository" \
   --arg default_branch "$default_branch" --argjson repository_id "$GITHUB_REPOSITORY_ID" \
   --argjson trusted_default_runs "$trusted_default_runs" '
