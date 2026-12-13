@@ -1,0 +1,20 @@
+<resources>
+  <string name="super_paranoid_security">Super paranoid security</string>
+  <string name="paranoid_security_description">Add a separate Kage symmetric-encryption layer for this direct contact. Both people must use the same passphrase and EasyX-compatible encryption. Share the QR code or passphrase offline; do not send it in this chat. Secure sends omit server-side reply links to avoid exposing quoted text.</string>
+  <string name="paranoid_security_passphrase">Shared passphrase</string>
+  <string name="paranoid_security_scan_qr">Scan passphrase QR code</string>
+  <string name="paranoid_security_save">Save and enable encryption</string>
+  <string name="paranoid_security_enabled">Encrypt messages for this contact</string>
+  <string name="paranoid_security_remove">Remove shared passphrase</string>
+  <string name="paranoid_security_invalid_phrase">Enter exactly 8 words from the supported word list.</string>
+  <string name="paranoid_security_invalid_qr">This QR code is not a Super paranoid security passphrase.</string>
+  <string name="paranoid_security_enabled_status">Additional encryption is enabled for this contact.</string>
+  <string name="paranoid_security_disabled_status">Additional encryption is disabled for this contact.</string>
+  <string name="paranoid_security_key_change_title">Change additional encryption key?</string>
+  <string name="paranoid_security_key_change_warning">Removing or changing this passphrase means earlier messages and attachments encrypted with it can no longer be decrypted on this device. Keep a secure copy of the current passphrase if you need to read them later. Both people must use the new passphrase before sending protected content.</string>
+  <string name="paranoid_security_replace_key">Replace passphrase</string>
+  <string name="paranoid_reaction_requires_encrypted_message">Encrypted reactions are available only on messages sent after Super paranoid security was enabled.</string>
+  <string name="paranoid_security_unencrypted_warning">Warning: this message did not use the expected additional encryption.</string>
+  <string name="paranoid_security_decryption_failed">Unable to decrypt this message with the saved passphrase. Check the shared passphrase; the encrypted content is shown unchanged.</string>
+  <string name="paranoid_file_decryption_failed">Unable to decrypt this attachment with the saved Super paranoid security passphrase.</string>
+</resources>
