@@ -1,0 +1,24 @@
+[package]
+name = "age-native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+
+[lib]
+name = "age_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+age = { version = "=0.11.1", default-features = false }
+age-core = "=0.11.0"
+base64 = "=0.21.7"
+jni = "0.21.1"
+rand = "=0.8.8"
+scrypt = "=0.11.0"
+zeroize = "1.8"
+
+[profile.release]
+strip = "symbols"
+lto = true
+codegen-units = 1
+panic = "abort"

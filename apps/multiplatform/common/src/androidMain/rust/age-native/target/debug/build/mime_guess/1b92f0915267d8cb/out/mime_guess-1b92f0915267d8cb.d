@@ -1,0 +1,12 @@
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/1b92f0915267d8cb/out/mime_guess-1b92f0915267d8cb.d: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/lib.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/impl_bin_search.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/mime_types.rs /root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/402c9a62ef87b10d/out/mime_types_generated.rs
+
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/1b92f0915267d8cb/out/libmime_guess-1b92f0915267d8cb.rlib: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/lib.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/impl_bin_search.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/mime_types.rs /root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/402c9a62ef87b10d/out/mime_types_generated.rs
+
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/1b92f0915267d8cb/out/libmime_guess-1b92f0915267d8cb.rmeta: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/lib.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/impl_bin_search.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/mime_types.rs /root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/402c9a62ef87b10d/out/mime_types_generated.rs
+
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/lib.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/impl_bin_search.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/mime_guess-2.0.5/src/mime_types.rs:
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/402c9a62ef87b10d/out/mime_types_generated.rs:
+
+# env-dep:MIME_TYPES_GENERATED_PATH=/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/402c9a62ef87b10d/out/mime_types_generated.rs

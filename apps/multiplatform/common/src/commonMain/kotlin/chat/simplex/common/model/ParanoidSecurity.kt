@@ -141,7 +141,7 @@ suspend fun encryptParanoidMessage(
     content = json.encodeToString(MsgContent.serializer(), messageContent),
     fileName = fileName
   )
-  val ciphertext = kageEncrypt(passphrase, json.encodeToString(envelope))
+  val ciphertext = ageEncrypt(passphrase, json.encodeToString(envelope))
   val encryptedFile = fileSource?.let { encryptParanoidFile(passphrase, it) }
   return MsgContent.MCText(PARANOID_MESSAGE_PREFIX + ciphertext) to encryptedFile
 }
@@ -154,7 +154,7 @@ suspend fun decryptParanoidRecord(
   val text = (messageContent as? MsgContent.MCText)?.text ?: return null
   if (!text.startsWith(PARANOID_MESSAGE_PREFIX)) return null
   val envelope = json.decodeFromString<ParanoidMessageEnvelope>(
-    kageDecrypt(passphrase, text.removePrefix(PARANOID_MESSAGE_PREFIX))
+    ageDecrypt(passphrase, text.removePrefix(PARANOID_MESSAGE_PREFIX))
   )
   return when (envelope.recordType) {
     "message" -> {
@@ -324,7 +324,7 @@ private suspend fun encryptParanoidFile(passphrase: String, source: CryptoFile):
   destination.deleteOnExit()
   ChatModel.filesToDelete.add(destination)
   try {
-    kageEncryptFile(passphrase, sourcePath, destination.absolutePath)
+    ageEncryptFile(passphrase, sourcePath, destination.absolutePath)
   } catch (e: Exception) {
     destination.delete()
     throw e

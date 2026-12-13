@@ -1,18 +1,18 @@
 package chat.simplex.common.platform
 
-actual suspend fun kageEncrypt(passphrase: String, plaintext: String): String =
+actual suspend fun ageEncrypt(passphrase: String, plaintext: String): String =
   throw UnsupportedOperationException("Super paranoid security is available on Android only")
 
-actual suspend fun kageDecrypt(passphrase: String, ciphertext: String): String =
+actual suspend fun ageDecrypt(passphrase: String, ciphertext: String): String =
   throw UnsupportedOperationException("Super paranoid security is available on Android only")
 
 actual fun generateSecureRandomId(): String =
   throw UnsupportedOperationException("Super paranoid security is available on Android only")
 
-actual suspend fun kageEncryptFile(passphrase: String, sourcePath: String, destinationPath: String) {
+actual suspend fun ageEncryptFile(passphrase: String, sourcePath: String, destinationPath: String) {
   throw UnsupportedOperationException("Super paranoid security is available on Android only")
 }
 
-actual fun kageDecryptFile(passphrase: String, sourcePath: String, destinationPath: String) {
+actual fun ageDecryptFile(passphrase: String, sourcePath: String, destinationPath: String) {
   throw UnsupportedOperationException("Super paranoid security is available on Android only")
 }

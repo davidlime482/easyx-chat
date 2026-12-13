@@ -15,6 +15,10 @@ the desktop app on a fresh checkout:
 git submodule update --init --recursive
 ```
 
+Android builds also require Rust via rustup. Gradle builds the age JNI library for the Android
+ABIs; the Rust targets are declared in `common/src/androidMain/rust/age-native/rust-toolchain.toml`.
+The Android NDK version remains 23.1.7779620.
+
 ## Build Commands
 
 ```bash

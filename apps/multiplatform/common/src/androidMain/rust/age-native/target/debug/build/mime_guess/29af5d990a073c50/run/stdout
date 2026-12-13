@@ -1,0 +1,1 @@
+cargo:rustc-env=MIME_TYPES_GENERATED_PATH=/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/mime_guess/29af5d990a073c50/out/mime_types_generated.rs
