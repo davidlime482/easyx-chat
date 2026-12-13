@@ -65,6 +65,7 @@ import kotlinx.serialization.descriptors.*
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.*
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.time.format.DateTimeFormatter
@@ -560,7 +561,7 @@ object ChatController {
 
   @Serializable
   private data class ParanoidCallSignaling(
-    val rtcSession: String?,
+    val rtcSession: String? = null,
     val rtcIceCandidates: String
   )
 
@@ -1301,7 +1302,8 @@ object ChatController {
     val sent = processSendMessageCmd(rh, cmd) ?: return null
     return if (passphrase == null) sent else sent.mapIndexed { index, item ->
       val decrypted = decryptParanoidChatItem(rh, item.chatInfo, item.chatItem)
-      val originalContent = composedMessages.getOrNull(index)?.msgContent
+      val originalMessage = composedMessages.getOrNull(index)
+      val originalContent = originalMessage?.msgContent
       val restoredContent = when {
         !decrypted.chatDir.sent -> decrypted.content
         originalContent is MsgContent.MCImage && decrypted.content is CIContent.SndMsgContent ->
@@ -1310,8 +1312,28 @@ object ChatController {
           CIContent.SndMsgContent(originalContent)
         else -> decrypted.content
       }
-      AChatItem(item.chatInfo, decrypted.copy(content = restoredContent))
+      val restoredFile = if (
+        decrypted.chatDir.sent &&
+        (originalContent is MsgContent.MCImage || originalContent is MsgContent.MCVideo)
+      ) {
+        val source = originalMessage?.fileSource
+        val fileSize = source?.let(::localCryptoFileSize)
+        if (source != null && fileSize != null) {
+          decrypted.file?.copy(fileSource = source, fileSize = fileSize) ?: decrypted.file
+        } else {
+          decrypted.file
+        }
+      } else {
+        decrypted.file
+      }
+      AChatItem(item.chatInfo, decrypted.copy(content = restoredContent, file = restoredFile))
     }
+  }
+
+  private fun localCryptoFileSize(source: CryptoFile): Long? {
+    val path = if (source.isAbsolutePath) source.filePath else getAppFilePath(source.filePath)
+    val file = File(path)
+    return if (file.isFile) file.length() else null
   }
 
   private suspend fun processSendMessageCmd(rh: Long?, cmd: CC): List<AChatItem>? {
@@ -2408,7 +2430,7 @@ object ChatController {
 
   suspend fun apiSendCallInvitation(rh: Long?, contact: Contact, callType: CallType): Boolean {
     val r = sendCmd(rh, CC.ApiSendCallInvitation(contact, callType))
-    return r.result is CR.CmdOk
+    return callCommandOk("apiSendCallInvitation", r)
   }
 
   suspend fun apiRejectCall(rh: Long?, contact: Contact): Boolean {
@@ -2425,14 +2447,14 @@ object ChatController {
     }
     val callOffer = WebRTCCallOffer(CallType(media, capabilities), webRtcSession)
     val r = sendCmd(rh, CC.ApiSendCallOffer(contact, callOffer))
-    return r.result is CR.CmdOk
+    return callCommandOk("apiSendCallOffer", r)
   }
 
   suspend fun apiSendCallAnswer(rh: Long?, contact: Contact, rtcSession: String, rtcIceCandidates: String): Boolean {
     val encrypted = encodeCallSignaling(rh, contact, rtcSession, rtcIceCandidates)
     val answer = if (encrypted == null) WebRTCSession(rtcSession, rtcIceCandidates) else WebRTCSession(encrypted, "")
     val r = sendCmd(rh, CC.ApiSendCallAnswer(contact, answer))
-    return r.result is CR.CmdOk
+    return callCommandOk("apiSendCallAnswer", r)
   }
 
   suspend fun apiSendCallExtraInfo(rh: Long?, contact: Contact, rtcSession: String?, rtcIceCandidates: String): Boolean {
@@ -2443,8 +2465,16 @@ object ChatController {
       WebRTCExtraInfo(encrypted, "")
     }
     val r = sendCmd(rh, CC.ApiSendCallExtraInfo(contact, extraInfo))
-    return r.result is CR.CmdOk
+    return callCommandOk("apiSendCallExtraInfo", r)
   }
+
+  private fun callCommandOk(method: String, result: API): Boolean =
+    if (result.result is CR.CmdOk) {
+      true
+    } else {
+      apiErrorAlert(method, generalGetString(MR.strings.error), result)
+      false
+    }
 
   suspend fun apiEndCall(rh: Long?, contact: Contact): Boolean {
     val r = sendCmd(rh, CC.ApiEndCall(contact))

@@ -23,15 +23,15 @@ private const val PARANOID_QR_PREFIX = "easyx-paranoid-v1:"
 private const val PARANOID_PASSPHRASE_WORD_COUNT = 10
 
 @Composable
-fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
+fun ModalData.ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
   val config = remember(contactId, remoteHostId) {
     ParanoidSecurityStore.config(remoteHostId, contactId)
   }
   var passphrase by remember(contactId, remoteHostId) {
-    mutableStateOf(
+    stateGetOrPut("paranoidPassphrase:$remoteHostId:$contactId") {
       config?.let { ParanoidSecurityStore.passphrase(remoteHostId, contactId) }
         ?: generateSecureWordPassphrase(ParanoidWordlist.words, PARANOID_PASSPHRASE_WORD_COUNT)
-    )
+    }
   }
   var enabled by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config?.enabled ?: false) }
   var hasConfig by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config != null) }
