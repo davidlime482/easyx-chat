@@ -592,7 +592,7 @@ fun ChatInfoLayout(
             stringResource(MR.strings.super_paranoid_security),
             click = {
               ModalManager.end.showModalCloseable(cardScreen = true) { close ->
-                ParanoidSecurityView(contact.contactId, chatRh, close)
+                ParanoidSecurityView(contact.contactId, chat.remoteHostId, close)
               }
             },
             iconColor = MaterialTheme.colors.secondary,
