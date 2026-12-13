@@ -25,6 +25,8 @@ Call signaling uses the same SMP protocol on all platforms -- call invitations, 
 
 Both platforms share the [`CallManager`](../../common/src/commonMain/kotlin/chat/simplex/common/views/call/CallManager.kt) class (119 lines), which orchestrates incoming call acceptance, call ending, and notification management.
 
+When Super paranoid security is enabled for a direct contact, EasyX additionally Age-encrypts the SDP offer/answer and ICE signaling payloads with the shared passphrase before sending them through the existing call API. Both parties must use EasyX and have the same passphrase enabled for that contact. Call invitations and the core-generated WebRTC media key remain on the existing SimpleX call protocol; this additional layer does not replace its end-to-end encryption or encrypt live media itself.
+
 ---
 
 <a id="CallState"></a>
