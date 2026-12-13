@@ -176,6 +176,7 @@ multiplatformResources {
   resourcesSourceSets {
     getByName("commonMain").srcDirs(
       file("src/commonMain/moko-resources"),
+      file("src/commonMain/resources/assets/default/MR"),
       if (hasSimplexAssets) simplexAssetsLocal.resolve("MR") else file("src/commonMain/resources/assets/default/MR")
     )
   }
