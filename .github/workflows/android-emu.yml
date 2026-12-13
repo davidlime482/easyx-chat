@@ -259,6 +259,11 @@ jobs:
           distribution: corretto
           java-version: ${{ env.JAVA_VER }}
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
       - name: Build app
         working-directory: apps/multiplatform
         run: |
@@ -341,6 +346,17 @@ jobs:
         with:
           distribution: corretto
           java-version: ${{ env.JAVA_VER }}
+
+      - name: Setup Rust
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Test Rust age implementation
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        working-directory: apps/multiplatform/common/src/androidMain/rust/age-native
+        run: cargo test --locked
 
       # the injected ABI builds only arm64-v8a, whose core the job has, and puts the APK under build/intermediates
       - name: Build app

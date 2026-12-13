@@ -93,6 +93,7 @@ android {
         jniLibs.useLegacyPackaging = rootProject.extra["compression.level"] as Int != 0
     }
     android.sourceSets["main"].assets.setSrcDirs(listOf("../common/src/commonMain/resources/assets"))
+    android.sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/age-rust-jniLibs"))
     val isRelease = gradle.startParameter.taskNames.find { it.lowercase().contains("release") } != null
     val isBundle = gradle.startParameter.taskNames.find { it.lowercase().contains("bundle") } != null
     // Comma separated list of languages that will be included in the apk
@@ -141,6 +142,62 @@ android {
             }
         }
     }
+}
+
+val ageRustProject = file("../common/src/androidMain/rust/age-native")
+val ageRustOutput = layout.buildDirectory.dir("generated/age-rust-jniLibs")
+val buildAgeRust by tasks.registering {
+    inputs.dir(ageRustProject.resolve("src"))
+    inputs.files(
+        ageRustProject.resolve("Cargo.toml"),
+        ageRustProject.resolve("Cargo.lock"),
+        ageRustProject.resolve("rust-toolchain.toml"),
+        ageRustProject.resolve(".cargo/config.toml")
+    )
+    outputs.dir(ageRustOutput)
+
+    doLast {
+        val hostTag = when {
+            System.getProperty("os.name").startsWith("Windows", ignoreCase = true) -> "windows-x86_64"
+            System.getProperty("os.name").startsWith("Mac", ignoreCase = true) -> "darwin-x86_64"
+            else -> "linux-x86_64"
+        }
+        val toolchainBin = android.ndkDirectory.resolve("toolchains/llvm/prebuilt/$hostTag/bin")
+        val rustTargetDir = layout.buildDirectory.dir("age-rust-target").get().asFile
+        val availableTargets = mapOf(
+            "arm64-v8a" to ("aarch64-linux-android" to "aarch64-linux-android26-clang"),
+            "armeabi-v7a" to ("armv7-linux-androideabi" to "armv7a-linux-androideabi26-clang")
+        )
+        val requestedAbi = project.findProperty("android.injected.build.abi")?.toString()
+        val targets = requestedAbi?.let { abi ->
+            listOf(abi to checkNotNull(availableTargets[abi]) {
+                "Unsupported Android ABI for Rust age: $abi"
+            })
+        } ?: availableTargets.toList()
+
+        project.delete(ageRustOutput)
+        targets.forEach { (abi, targetConfig) ->
+            val (target, linkerName) = targetConfig
+            val linker = toolchainBin.resolve(linkerName + if (hostTag.startsWith("windows")) ".cmd" else "")
+            check(linker.isFile) { "Android NDK linker not found: $linker" }
+            val linkerVariable = "CARGO_TARGET_${target.uppercase().replace('-', '_')}_LINKER"
+            project.exec {
+                workingDir(ageRustProject)
+                executable = "cargo"
+                args("build", "--locked", "--release", "--target", target)
+                environment("CARGO_TARGET_DIR", rustTargetDir)
+                environment(linkerVariable, linker.absolutePath)
+            }
+            project.copy {
+                from(rustTargetDir.resolve("$target/release/libage_native.so"))
+                into(ageRustOutput.get().dir(abi))
+            }
+        }
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(buildAgeRust)
 }
 
 // The graph is checked rather than the requested task, because every aggregate task

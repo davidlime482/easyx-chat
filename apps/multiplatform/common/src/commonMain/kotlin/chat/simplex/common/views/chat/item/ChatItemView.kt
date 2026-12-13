@@ -311,10 +311,8 @@ fun ChatItemView(
     Column(horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
       if (cItem.paranoidEncryptionMissing || cItem.paranoidDecryptionFailed) {
         Text(
-          stringResource(
-            if (cItem.paranoidDecryptionFailed) MR.strings.paranoid_security_decryption_failed
-            else MR.strings.paranoid_security_unencrypted_warning
-          ),
+          if (cItem.paranoidDecryptionFailed) ParanoidSecurityStrings.decryptionFailed
+          else ParanoidSecurityStrings.unencryptedWarning,
           color = WarningYellow,
           style = MaterialTheme.typography.caption
         )

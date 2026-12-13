@@ -347,7 +347,7 @@ fun rememberSaveFileLauncher(ciFile: CIFile?): FileChooserLauncher =
           if (decrypted == null) {
             AlertManager.shared.showAlertMsg(
               title = generalGetString(MR.strings.error),
-              text = generalGetString(MR.strings.paranoid_file_decryption_failed)
+              text = ParanoidSecurityStrings.fileDecryptionFailed
             )
             return@withBGApi
           }

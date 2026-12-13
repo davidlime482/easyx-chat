@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import chat.simplex.common.model.ParanoidSecurityStore
+import chat.simplex.common.model.ParanoidSecurityStrings
 import chat.simplex.common.model.ParanoidWordlist
 import chat.simplex.common.platform.generateSecureWordPassphrase
 import chat.simplex.common.platform.ColumnWithScrollBar
@@ -19,7 +20,7 @@ import chat.simplex.res.MR
 import dev.icerock.moko.resources.compose.stringResource
 
 private const val PARANOID_QR_PREFIX = "easyx-paranoid-v1:"
-private const val PARANOID_PASSPHRASE_WORD_COUNT = 8
+private const val PARANOID_PASSPHRASE_WORD_COUNT = 10
 
 @Composable
 fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit) {
@@ -34,24 +35,23 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
   }
   var enabled by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config?.enabled ?: false) }
   var hasConfig by rememberSaveable(contactId, remoteHostId) { mutableStateOf(config != null) }
-  val scanQr = remember { mutableStateOf(false) }
 
   ModalView(close = close, cardScreen = true) {
     ColumnWithScrollBar(Modifier.fillMaxWidth()) {
-      AppBarTitle(stringResource(MR.strings.super_paranoid_security))
+      AppBarTitle(ParanoidSecurityStrings.superParanoidSecurity)
       Text(
-        stringResource(MR.strings.paranoid_security_description),
+        ParanoidSecurityStrings.description,
         Modifier.padding(horizontal = DEFAULT_PADDING, vertical = DEFAULT_PADDING / 2)
       )
       Text(
-        stringResource(if (enabled) MR.strings.paranoid_security_enabled_status else MR.strings.paranoid_security_disabled_status),
+        if (enabled) ParanoidSecurityStrings.enabledStatus else ParanoidSecurityStrings.disabledStatus,
         Modifier.padding(horizontal = DEFAULT_PADDING, vertical = DEFAULT_PADDING / 2),
         color = if (enabled) MaterialTheme.colors.primary else MaterialTheme.colors.onSurface
       )
       OutlinedTextField(
         value = passphrase,
         onValueChange = { passphrase = it.lowercase() },
-        label = { Text(stringResource(MR.strings.paranoid_security_passphrase)) },
+        label = { Text(ParanoidSecurityStrings.passphrase) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = DEFAULT_PADDING),
         minLines = 2,
       )
@@ -63,20 +63,26 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
         Modifier.fillMaxWidth().padding(horizontal = DEFAULT_PADDING),
         horizontalArrangement = Arrangement.Center
       ) {
-        Button(onClick = { scanQr.value = !scanQr.value }) {
-          Text(stringResource(MR.strings.paranoid_security_scan_qr))
-        }
-      }
-      if (scanQr.value) {
-        QRCodeScanner(showQRCodeScanner = scanQr) { scanned ->
-          if (!scanned.startsWith(PARANOID_QR_PREFIX)) {
-            AlertManager.shared.showAlertMsg(generalGetString(MR.strings.paranoid_security_invalid_qr))
-            false
-          } else {
-            passphrase = scanned.removePrefix(PARANOID_QR_PREFIX).trim().lowercase()
-            scanQr.value = false
-            true
+        Button(onClick = {
+          ModalManager.end.showModalCloseable(showClose = true, cardScreen = true) { closeScanner ->
+            ColumnWithScrollBar {
+              AppBarTitle(ParanoidSecurityStrings.scanQr)
+              QRCodeScanner { scanned ->
+                val scannedPassphrase = scanned.toParanoidPassphraseQr()
+                if (scannedPassphrase == null) {
+                  AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidQr)
+                  false
+                } else {
+                  passphrase = scannedPassphrase
+                  closeScanner()
+                  true
+                }
+              }
+              SectionBottomSpacer()
+            }
           }
+        }) {
+          Text(ParanoidSecurityStrings.scanQr)
         }
       }
       if (hasConfig) {
@@ -84,7 +90,7 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
           Modifier.fillMaxWidth().padding(horizontal = DEFAULT_PADDING),
           horizontalArrangement = Arrangement.SpaceBetween
         ) {
-          Text(stringResource(MR.strings.paranoid_security_enabled))
+          Text(ParanoidSecurityStrings.enabled)
           Switch(
             checked = enabled,
             onCheckedChange = {
@@ -97,58 +103,77 @@ fun ParanoidSecurityView(contactId: Long, remoteHostId: Long?, close: () -> Unit
       SectionDividerSpaced()
       Row(
         Modifier.fillMaxWidth().padding(horizontal = DEFAULT_PADDING),
-        horizontalArrangement = Arrangement.SpaceEvenly
+        horizontalArrangement = Arrangement.spacedBy(DEFAULT_PADDING)
       ) {
-        Button(onClick = {
-          val words = passphrase.trim().lowercase().split(Regex("\\s+"))
-          if (words.size != PARANOID_PASSPHRASE_WORD_COUNT || words.any { it !in ParanoidWordlist.words }) {
-            AlertManager.shared.showAlertMsg(generalGetString(MR.strings.paranoid_security_invalid_phrase))
-          } else {
-            val normalizedPassphrase = words.joinToString(" ")
-            val savePassphrase = {
-              passphrase = normalizedPassphrase
-              ParanoidSecurityStore.save(remoteHostId, contactId, normalizedPassphrase)
-              enabled = true
-              hasConfig = true
-            }
-            val savedPassphrase = if (hasConfig) {
-              ParanoidSecurityStore.passphrase(remoteHostId, contactId)
+        Button(
+          onClick = {
+            val normalizedPassphrase = passphrase.toValidParanoidPassphrase()
+            if (normalizedPassphrase == null) {
+              AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.invalidPhrase)
             } else {
-              null
+              val savePassphrase = {
+                passphrase = normalizedPassphrase
+                ParanoidSecurityStore.save(remoteHostId, contactId, normalizedPassphrase)
+                enabled = true
+                hasConfig = true
+              }
+              val savedPassphrase = if (hasConfig) {
+                ParanoidSecurityStore.passphrase(remoteHostId, contactId)
+              } else {
+                null
+              }
+              if (savedPassphrase != null && savedPassphrase != normalizedPassphrase) {
+                AlertManager.shared.showAlertDialog(
+                  title = ParanoidSecurityStrings.keyChangeTitle,
+                  text = ParanoidSecurityStrings.keyChangeWarning,
+                  confirmText = ParanoidSecurityStrings.replaceKey,
+                  onConfirm = savePassphrase,
+                  destructive = true
+                )
+              } else {
+                savePassphrase()
+              }
             }
-            if (savedPassphrase != null && savedPassphrase != normalizedPassphrase) {
-              AlertManager.shared.showAlertDialog(
-                title = generalGetString(MR.strings.paranoid_security_key_change_title),
-                text = generalGetString(MR.strings.paranoid_security_key_change_warning),
-                confirmText = generalGetString(MR.strings.paranoid_security_replace_key),
-                onConfirm = savePassphrase,
-                destructive = true
-              )
-            } else {
-              savePassphrase()
-            }
-          }
-        }) {
-          Text(stringResource(MR.strings.paranoid_security_save))
+          },
+          modifier = Modifier.weight(1f)
+        ) {
+          Text(ParanoidSecurityStrings.save)
         }
         if (hasConfig) {
-          TextButton(onClick = {
-            AlertManager.shared.showAlertDialog(
-              title = generalGetString(MR.strings.paranoid_security_key_change_title),
-              text = generalGetString(MR.strings.paranoid_security_key_change_warning),
-              confirmText = generalGetString(MR.strings.paranoid_security_remove),
-              onConfirm = {
-                ParanoidSecurityStore.remove(remoteHostId, contactId)
-                close()
-              },
-              destructive = true
-            )
-          }) {
-            Text(stringResource(MR.strings.paranoid_security_remove))
+          Button(
+            onClick = {
+              AlertManager.shared.showAlertDialog(
+                title = ParanoidSecurityStrings.keyChangeTitle,
+                text = ParanoidSecurityStrings.keyChangeWarning,
+                confirmText = ParanoidSecurityStrings.remove,
+                onConfirm = {
+                  ParanoidSecurityStore.remove(remoteHostId, contactId)
+                  close()
+                },
+                destructive = true
+              )
+            },
+            modifier = Modifier.weight(1f)
+          ) {
+            Text(ParanoidSecurityStrings.remove)
           }
         }
       }
       SectionBottomSpacer()
     }
   }
+}
+
+private fun String.toParanoidPassphraseQr(): String? {
+  if (!startsWith(PARANOID_QR_PREFIX)) return null
+  return removePrefix(PARANOID_QR_PREFIX).toValidParanoidPassphrase()
+}
+
+private fun String.toValidParanoidPassphrase(): String? {
+  val words = trim().lowercase().split(Regex("\\s+"))
+  if (
+    words.size != PARANOID_PASSPHRASE_WORD_COUNT ||
+    words.any { it !in ParanoidWordlist.words }
+  ) return null
+  return words.joinToString(" ")
 }

@@ -821,7 +821,7 @@
   <string name="paranoid_security_save">Save and enable encryption</string>
   <string name="paranoid_security_enabled">Encrypt messages for this contact</string>
   <string name="paranoid_security_remove">Remove shared passphrase</string>
-  <string name="paranoid_security_invalid_phrase">Enter exactly 8 words from the supported word list.</string>
+  <string name="paranoid_security_invalid_phrase">Enter exactly 10 words from the supported word list.</string>
   <string name="paranoid_security_invalid_qr">This QR code is not a Super paranoid security passphrase.</string>
   <string name="paranoid_security_enabled_status">Additional encryption is enabled for this contact.</string>
   <string name="paranoid_security_disabled_status">Additional encryption is disabled for this contact.</string>

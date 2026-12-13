@@ -5100,7 +5100,7 @@ data class CryptoFile(
     }
     val additionalFile = createAdditionalTmpFileIfNeeded()
     try {
-      kageDecryptFile(additionalPassphrase, fileForAdditionalDecryption.absolutePath, additionalFile.absolutePath)
+      ageDecryptFile(additionalPassphrase, fileForAdditionalDecryption.absolutePath, additionalFile.absolutePath)
     } catch (e: Exception) {
       Log.e(TAG, "Unable to decrypt additional crypto file: " + e.stackTraceToString())
       AlertManager.shared.showAlertMsg(title = generalGetString(MR.strings.error), text = e.stackTraceToString())

@@ -1291,8 +1291,18 @@ object ChatController {
     }
     val cmd = CC.ApiSendMessages(type, id, scope, sendAsGroup, live, ttl, sign, protectedMessages)
     val sent = processSendMessageCmd(rh, cmd) ?: return null
-    return if (passphrase == null) sent else sent.map {
-      AChatItem(it.chatInfo, decryptParanoidChatItem(rh, it.chatInfo, it.chatItem))
+    return if (passphrase == null) sent else sent.mapIndexed { index, item ->
+      val decrypted = decryptParanoidChatItem(rh, item.chatInfo, item.chatItem)
+      val originalContent = composedMessages.getOrNull(index)?.msgContent
+      val restoredContent = when {
+        !decrypted.chatDir.sent -> decrypted.content
+        originalContent is MsgContent.MCImage && decrypted.content is CIContent.SndMsgContent ->
+          CIContent.SndMsgContent(originalContent)
+        originalContent is MsgContent.MCVideo && decrypted.content is CIContent.SndMsgContent ->
+          CIContent.SndMsgContent(originalContent)
+        else -> decrypted.content
+      }
+      AChatItem(item.chatInfo, decrypted.copy(content = restoredContent))
     }
   }
 
@@ -1445,7 +1455,7 @@ object ChatController {
       val target = targetItem ?: return null
       val targetMessageId = target.paranoidMessageId
       if (targetMessageId == null) {
-        AlertManager.shared.showAlertMsg(generalGetString(MR.strings.paranoid_reaction_requires_encrypted_message))
+        AlertManager.shared.showAlertMsg(ParanoidSecurityStrings.reactionRequiresEncryptedMessage)
         return null
       }
       val emoji = (reaction as? MsgReaction.Emoji)?.emoji ?: return null

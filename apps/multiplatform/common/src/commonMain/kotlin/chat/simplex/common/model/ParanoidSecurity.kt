@@ -3,10 +3,33 @@ package chat.simplex.common.model
 import chat.simplex.common.platform.*
 import chat.simplex.common.views.helpers.toBase64StringForPassphrase
 import chat.simplex.common.views.helpers.toByteArrayFromBase64ForPassphrase
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
+
+object ParanoidSecurityStrings {
+  const val superParanoidSecurity = "Super paranoid security"
+  const val description = "Add a separate age passphrase-encryption layer for this direct contact. Both people must use the same passphrase and EasyX-compatible encryption. Share the QR code or passphrase offline; do not send it in this chat. Secure sends omit server-side reply links to avoid exposing quoted text."
+  const val passphrase = "Shared passphrase"
+  const val scanQr = "Scan passphrase QR code"
+  const val save = "Save and enable encryption"
+  const val enabled = "Encrypt messages for this contact"
+  const val remove = "Remove shared passphrase"
+  const val invalidPhrase = "Enter exactly 10 words from the supported word list."
+  const val invalidQr = "This QR code is not a Super paranoid security passphrase."
+  const val enabledStatus = "Additional encryption is enabled for this contact."
+  const val disabledStatus = "Additional encryption is disabled for this contact."
+  const val keyChangeTitle = "Change additional encryption key?"
+  const val keyChangeWarning = "Removing or changing this passphrase means earlier messages and attachments encrypted with it can no longer be decrypted on this device. Keep a secure copy of the current passphrase if you need to read them later. Both people must use the new passphrase before sending protected content."
+  const val replaceKey = "Replace passphrase"
+  const val reactionRequiresEncryptedMessage = "Encrypted reactions are available only on messages sent after Super paranoid security was enabled."
+  const val unencryptedWarning = "Warning: this message did not use the expected additional encryption."
+  const val decryptionFailed = "Unable to decrypt this message with the saved passphrase. Check the shared passphrase; the encrypted content is shown unchanged."
+  const val fileDecryptionFailed = "Unable to decrypt this attachment with the saved Super paranoid security passphrase."
+}
 
 @Serializable
 data class ParanoidSecurityConfig(
@@ -69,6 +92,7 @@ object ParanoidSecurityStore {
 
 private const val PARANOID_MESSAGE_PREFIX = "EASYX-SP1:"
 private const val PARANOID_REACTION_PREFIX = "EASYX-SP1-REACTION:"
+private const val PARANOID_MEDIA_PREVIEW_MAX_DATA_SIZE = 8_000L
 
 @Serializable
 private data class ParanoidMessageEnvelope(
@@ -115,14 +139,33 @@ suspend fun encryptParanoidMessage(
   originalFileName: String? = null
 ): Pair<MsgContent, CryptoFile?> {
   val fileName = originalFileName ?: fileSource?.filePath?.substringAfterLast('/')
+  val protectedContent = when (messageContent) {
+    is MsgContent.MCImage -> messageContent.copyImageForParanoidSend()
+    is MsgContent.MCVideo -> messageContent.copyImageForParanoidSend()
+    else -> messageContent
+  }
   val envelope = ParanoidMessageEnvelope(
     messageId = messageId,
-    content = json.encodeToString(MsgContent.serializer(), messageContent),
+    content = json.encodeToString(MsgContent.serializer(), protectedContent),
     fileName = fileName
   )
-  val ciphertext = kageEncrypt(passphrase, json.encodeToString(envelope))
+  val ciphertext = ageEncrypt(passphrase, json.encodeToString(envelope))
   val encryptedFile = fileSource?.let { encryptParanoidFile(passphrase, it) }
   return MsgContent.MCText(PARANOID_MESSAGE_PREFIX + ciphertext) to encryptedFile
+}
+
+private fun MsgContent.MCImage.copyImageForParanoidSend(): MsgContent.MCImage =
+  MsgContent.MCImage(text, resizeParanoidMediaPreview(image))
+
+private fun MsgContent.MCVideo.copyImageForParanoidSend(): MsgContent.MCVideo =
+  MsgContent.MCVideo(text, resizeParanoidMediaPreview(image), duration)
+
+private fun resizeParanoidMediaPreview(image: String): String {
+  if (!image.startsWith("data:image/")) return image
+  val base64Data = image.substringAfter("base64,", missingDelimiterValue = "")
+  if (base64Data.isEmpty()) return image
+  val bitmap = loadImageBitmap(ByteArrayInputStream(Base64.getDecoder().decode(base64Data)))
+  return resizeImageToStrSize(bitmap, PARANOID_MEDIA_PREVIEW_MAX_DATA_SIZE)
 }
 
 suspend fun decryptParanoidRecord(
@@ -133,7 +176,7 @@ suspend fun decryptParanoidRecord(
   val text = (messageContent as? MsgContent.MCText)?.text ?: return null
   if (!text.startsWith(PARANOID_MESSAGE_PREFIX)) return null
   val envelope = json.decodeFromString<ParanoidMessageEnvelope>(
-    kageDecrypt(passphrase, text.removePrefix(PARANOID_MESSAGE_PREFIX))
+    ageDecrypt(passphrase, text.removePrefix(PARANOID_MESSAGE_PREFIX))
   )
   return when (envelope.recordType) {
     "message" -> {
@@ -303,7 +346,7 @@ private suspend fun encryptParanoidFile(passphrase: String, source: CryptoFile):
   destination.deleteOnExit()
   ChatModel.filesToDelete.add(destination)
   try {
-    kageEncryptFile(passphrase, sourcePath, destination.absolutePath)
+    ageEncryptFile(passphrase, sourcePath, destination.absolutePath)
   } catch (e: Exception) {
     destination.delete()
     throw e

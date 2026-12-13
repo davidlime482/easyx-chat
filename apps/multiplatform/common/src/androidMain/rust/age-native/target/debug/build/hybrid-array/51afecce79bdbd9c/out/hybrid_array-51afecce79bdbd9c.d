@@ -1,0 +1,11 @@
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/hybrid-array/51afecce79bdbd9c/out/hybrid_array-51afecce79bdbd9c.d: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/lib.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/sizes.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/flatten.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/from_fn.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/iter.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/traits.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/../README.md
+
+/root/easyx-chat/apps/multiplatform/common/src/androidMain/rust/age-native/target/debug/build/hybrid-array/51afecce79bdbd9c/out/libhybrid_array-51afecce79bdbd9c.rmeta: /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/lib.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/sizes.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/flatten.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/from_fn.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/iter.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/traits.rs /usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/../README.md
+
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/lib.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/sizes.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/flatten.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/from_fn.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/iter.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/traits.rs:
+/usr/local/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.16/src/../README.md:
